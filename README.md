@@ -1,3 +1,68 @@
+
+# DeporteSevilla AI — Project Break 3: MLOps
+
+Evolución del agente multiagente DeporteSevilla AI del PB2
+hacia un servicio desplegado mediante FastAPI, PostgreSQL,
+Docker y Render.
+
+## Contrato HTTP
+
+| Método | Ruta | API key | Función |
+|---|---|---|---|
+| GET | `/health` | No | Estado del servicio y PostgreSQL |
+| GET | `/docs` | No | Documentación Swagger |
+| POST | `/ask` | Sí | Ejecutar un turno del agente |
+| POST | `/approve` | Sí | Aprobar o rechazar una propuesta |
+| GET | `/threads/{thread_id}/messages` | Sí | Recuperar historial |
+
+### Ejemplo de petición a /ask
+
+```json
+{
+  "pregunta": "Calcula el presupuesto de una pista de pádel durante 2 horas con iluminación.",
+  "thread_id": "demo-001",
+  "auto_aprobar": false
+}
+```
+
+### Ejemplo de petición a /approve
+
+```json
+{
+  "thread_id": "demo-001",
+  "aprobado": true
+}
+```
+
+### Códigos HTTP previstos
+
+| Código | Significado |
+|---|---|
+| 200 | Petición procesada |
+| 401 | API key ausente o incorrecta |
+| 404 | Revisión pendiente inexistente |
+| 409 | Conflicto con un turno pendiente |
+| 422 | Entrada inválida |
+| 429 | Límite de peticiones superado |
+| 503 | Servicio no disponible |
+| 504 | Tiempo de espera superado |
+
+## Desarrollo dirigido por especificaciones (SDD)
+
+El contrato HTTP se define antes de implementar la API.
+
+Especificación:
+[Contrato HTTP MLOps](specs/05_contrato_api_mlops.md).
+
+## Estado del proyecto
+
+En desarrollo. El contrato anterior describe el comportamiento
+previsto del servicio.
+
+---
+
+## Documentación heredada del Project Break 2
+
 DeporteSevilla AI
 Sistema inteligente multiagente para consultas sobre deporte municipal de Sevilla, desarrollado como proyecto educativo de inteligencia artificial aplicada.
 
