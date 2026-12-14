@@ -1,220 +1,177 @@
+from contextlib import asynccontextmanager
 
-import streamlit as st
+from fastapi import FastAPI, HTTPException
+from sqlalchemy.exc import SQLAlchemyError
 
-from uuid import uuid4
-from pathlib import Path
-
-from langgraph.types import Command
-
-from src.graph import crear_grafo
-
-
-# Configuración de Streamlit
-st.set_page_config(
-    page_title="DeporteSevilla AI",
-    page_icon="🏟️",
-    layout="centered"
+from schemas import AskIn, AskOut, ApproveIn, MessageOut
+from src.agent import (
+    AgentService,
+    RevisionPendienteError,
+    RevisionNoEncontradaError,
+    DecisionConflictivaError,
 )
-
-st.title("🏟️ DeporteSevilla AI")
-
-st.write(
-    "Asistente multiagente para consultar información "
-    "deportiva municipal de Sevilla."
+from src.db import (
+    inicializar_db,
+    comprobar_db,
+    asegurar_conversacion,
+    guardar_turno,
+    obtener_mensajes,
 )
 
 
-# Inicializar el estado de la sesión
-if "grafo" not in st.session_state:
-    st.session_state.grafo = crear_grafo()
-
-if "resultado" not in st.session_state:
-    st.session_state.resultado = None
-
-if "configuracion" not in st.session_state:
-    st.session_state.configuracion = None
-
-if "error_revision" not in st.session_state:
-    st.session_state.error_revision = None
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    inicializar_db()
+    yield
 
 
-# Función para aprobar o rechazar la respuesta
+app = FastAPI(
+    title="DeporteSevilla AI API",
+    description=(
+        "API REST del sistema multiagente de información "
+        "deportiva municipal de Sevilla."
+    ),
+    version="1.0.0",
+    lifespan=lifespan,
+)
 
-def reanudar(decision):
+servicio = AgentService()
+
+
+@app.get("/health", tags=["Sistema"])
+def health():
+    if not comprobar_db():
+        raise HTTPException(
+            status_code=503,
+            detail="PostgreSQL no disponible.",
+        )
+
+    return {
+        "status": "ok",
+        "service": "DeporteSevilla AI",
+        "database": "connected",
+    }
+
+
+@app.post(
+    "/ask",
+    response_model=AskOut,
+    tags=["Agentes"],
+    responses={
+        409: {"description": "Revision pendiente"},
+        503: {"description": "Base de datos no disponible"},
+    },
+)
+def ask(solicitud: AskIn):
     try:
-        with st.spinner("Procesando revisión humana..."):
-            resultado_final = st.session_state.grafo.invoke(
-                Command(resume=decision),
-                config=st.session_state.configuracion
-            )
+        with servicio.lock:
+            asegurar_conversacion(solicitud.thread_id)
 
-        st.session_state.resultado = resultado_final
-        print(
-            "DEBUG RESULTADO FINAL:",
-            resultado_final.get("estado_revision"),
-            resultado_final.get("aprobado")
-        )
-        st.session_state.error_revision = None
+            resultado = servicio.ask(solicitud)
 
-    except Exception as error:
-        st.session_state.error_revision = str(error)
-
-
-# Formulario de consulta
-with st.form("formulario_consulta"):
-
-    pregunta = st.text_area(
-        "Escribe tu pregunta",
-        placeholder="¿Qué normas regulan las instalaciones deportivas?"
-    )
-
-    imagen = st.file_uploader(
-        "Adjuntar imagen (opcional)",
-        type=["jpg", "jpeg", "png", "webp"]
-    )
-
-    enviar = st.form_submit_button(
-        "Consultar",
-        type="primary"
-    )
-
-
-# Procesar una nueva consulta
-if enviar:
-
-    if not pregunta.strip():
-        st.warning("Debes escribir una pregunta.")
-
-    else:
-        st.session_state.resultado = None
-        st.session_state.error_revision = None
-
-        estado_inicial = {
-            "pregunta": pregunta.strip(),
-            "agente_actual": "ninguno",
-            "respuesta": "",
-            "fuentes": [],
-            "estado_herramienta": "",
-            "iteraciones": 0
-        }
-
-        # Guardar imagen si se ha adjuntado
-        if imagen is not None:
-
-            carpeta = Path("data/images")
-            carpeta.mkdir(parents=True, exist_ok=True)
-
-            ruta = (
-                carpeta
-                / f"{uuid4().hex}{Path(imagen.name).suffix.lower()}"
-            )
-
-            ruta.write_bytes(imagen.getvalue())
-
-            estado_inicial["ruta_imagen"] = str(ruta)
-
-        # Crear identificador único para la consulta
-        configuracion = {
-            "configurable": {
-                "thread_id": str(uuid4())
-            },
-            "recursion_limit": 10
-        }
-
-        st.session_state.configuracion = configuracion
-
-        # Ejecutar el grafo
-        with st.spinner("Consultando especialistas..."):
-
-            try:
-                st.session_state.resultado = (
-                    st.session_state.grafo.invoke(
-                        estado_inicial,
-                        config=configuracion
-                    )
+            if resultado.done:
+                guardar_turno(
+                    solicitud.thread_id,
+                    solicitud.pregunta,
+                    resultado.respuesta,
                 )
 
-            except Exception as error:
-                st.session_state.resultado = None
-                st.error(
-                    f"Error durante la consulta: {error}"
+            return resultado
+
+    except RevisionPendienteError as error:
+        raise HTTPException(
+            status_code=409,
+            detail=str(error),
+        ) from error
+
+    except SQLAlchemyError:
+        raise HTTPException(
+            status_code=503,
+            detail="Error de persistencia.",
+        ) from None
+
+
+@app.post(
+    "/approve",
+    response_model=AskOut,
+    tags=["Agentes"],
+    responses={
+        404: {"description": "Revision no encontrada"},
+        409: {"description": "Decision conflictiva"},
+        503: {"description": "Base de datos no disponible"},
+    },
+)
+def approve(solicitud: ApproveIn):
+    try:
+        with servicio.lock:
+            pendiente = servicio.pendientes.get(
+                solicitud.thread_id
+            )
+
+            if pendiente is None:
+                raise RevisionNoEncontradaError(
+                    "No existe una revision pendiente."
                 )
 
+            pregunta = pendiente["pregunta"]
 
-# Mostrar errores de revisión, si existen
-if st.session_state.error_revision:
-    st.error(st.session_state.error_revision)
+            resultado = servicio.approve(solicitud)
+
+            if resultado.done:
+                guardar_turno(
+                    solicitud.thread_id,
+                    pregunta,
+                    resultado.respuesta,
+                )
+
+                servicio.confirmar_persistencia(
+                    solicitud.thread_id
+                )
+
+            return resultado
+
+    except RevisionNoEncontradaError as error:
+        raise HTTPException(
+            status_code=404,
+            detail=str(error),
+        ) from error
+
+    except DecisionConflictivaError as error:
+        raise HTTPException(
+            status_code=409,
+            detail=str(error),
+        ) from error
+
+    except SQLAlchemyError:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Error de persistencia. "
+                "Reintente la misma decision."
+            ),
+        ) from None
 
 
-# Mostrar revisión humana o resultado final
-resultado = st.session_state.resultado
+@app.get(
+    "/threads/{thread_id}/messages",
+    response_model=list[MessageOut],
+    tags=["Conversaciones"],
+)
+def historial(thread_id: str):
+    try:
+        mensajes = obtener_mensajes(thread_id)
 
-if resultado is not None:
-
-    # El grafo está esperando una decisión humana
-    if "__interrupt__" in resultado:
-
-        interrupcion = resultado["__interrupt__"][0]
-        datos = interrupcion.value
-
-        st.subheader("🧑‍⚖️ Revisión humana")
-
-        st.write("**Agente:**", datos["agente"])
-        st.write("**Pregunta:**", datos["pregunta"])
-
-        st.markdown("**Respuesta propuesta:**")
-        st.write(datos["respuesta_propuesta"])
-
-        # Mostrar fuentes recuperadas
-        if datos.get("fuentes"):
-
-            with st.expander("Fuentes documentales"):
-
-                for fuente in datos["fuentes"]:
-                    st.write(
-                        f"- {fuente['documento']}, "
-                        f"página {fuente['pagina']}"
-                    )
-
-        # Botones de revisión humana
-        st.markdown("### Decisión del revisor")
-
-        columna_aprobar, columna_rechazar = st.columns(2)
-
-        with columna_aprobar:
-            st.button(
-                "✅ Aprobar",
-                key="aprobar_revision",
-                on_click=reanudar,
-                args=("aprobar",),
-                use_container_width=True,
-                type="primary"
+        return [
+            MessageOut(
+                role=mensaje.role,
+                content=mensaje.content,
+                created_at=mensaje.created_at,
             )
+            for mensaje in mensajes
+        ]
 
-        with columna_rechazar:
-            st.button(
-                "❌ Rechazar",
-                key="rechazar_revision",
-                on_click=reanudar,
-                args=("rechazar",),
-                use_container_width=True
-            )
-
-    # El grafo ha terminado
-    else:
-
-        st.subheader("Resultado final")
-
-        if resultado.get("aprobado"):
-            st.success("Respuesta aprobada")
-
-        elif resultado.get("estado_revision") == "rechazada":
-            st.warning("Respuesta rechazada")
-
-        st.write(resultado.get("respuesta", ""))
-
-        st.caption(
-            f"Agente: {resultado.get('agente_actual', 'ninguno')} | "
-            f"Estado: {resultado.get('estado_herramienta', '')} | "
-            f"Iteraciones: {resultado.get('iteraciones', 0)}"
-        )
+    except SQLAlchemyError:
+        raise HTTPException(
+            status_code=503,
+            detail="Error al recuperar el historial.",
+        ) from None
