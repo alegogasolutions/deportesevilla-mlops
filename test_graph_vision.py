@@ -1,4 +1,6 @@
 
+import os
+import pytest
 from pathlib import Path
 from uuid import uuid4
 from tempfile import TemporaryDirectory
@@ -45,6 +47,10 @@ def crear_configuracion():
     }
 
 
+@pytest.mark.skipif(
+    os.getenv("RUN_REAL_TESTS") != "1",
+    reason="Requiere Gemini real e imagen deportiva local",
+)
 def test_integracion_real():
 
     assert RUTA_IMAGEN.is_file()
