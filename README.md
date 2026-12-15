@@ -435,7 +435,7 @@ GitHub Alojamiento del repositorio
   Realizar este paso únicamente si no existe un archivo .env configurado previamente.
 
 Editar .env e introducir una clave API válida:
-GOOGLE_API_KEY=TU_CLAVE_API
+GEMINI_API_KEY=TU_CLAVE_API
 La clave puede obtenerse mediante Google AI Studio:
 
 https://aistudio.google.com/apikey

@@ -117,7 +117,7 @@ def test_sin_clave_api():
 
         with patch.dict(
             os.environ,
-            {"GOOGLE_API_KEY": ""}
+            {"GEMINI_API_KEY": ""}
         ), patch(
             "src.gemini_client.genai.Client"
         ) as constructor:
@@ -129,7 +129,7 @@ def test_sin_clave_api():
             except ValueError as error:
 
                 assert str(error) == (
-                    "Falta GOOGLE_API_KEY en el archivo .env"
+                    "Falta GEMINI_API_KEY en el archivo .env"
                 )
 
             else:
@@ -156,7 +156,7 @@ def test_reutilizacion_cliente():
 
         with patch.dict(
             os.environ,
-            {"GOOGLE_API_KEY": "clave_ficticia_prueba"}
+            {"GEMINI_API_KEY": "clave_ficticia_prueba"}
         ), patch(
             "src.gemini_client.genai.Client"
         ) as constructor:
