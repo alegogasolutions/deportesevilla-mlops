@@ -1,220 +1,299 @@
-
-import streamlit as st
-
+import os
 from uuid import uuid4
-from pathlib import Path
 
-from langgraph.types import Command
+import requests
+import streamlit as st
+from dotenv import load_dotenv
 
-from src.graph import crear_grafo
+
+load_dotenv()
+
+API_BASE_URL = os.getenv(
+    "API_BASE_URL",
+    "http://127.0.0.1:8000",
+).rstrip("/")
+
+API_KEY = os.getenv("API_KEY", "")
+TIMEOUT = float(os.getenv("ASK_TIMEOUT_SECONDS", "120")) + 15
 
 
-# Configuración de Streamlit
 st.set_page_config(
     page_title="DeporteSevilla AI",
     page_icon="🏟️",
-    layout="centered"
+    layout="centered",
 )
+
+
+class ErrorAPI(Exception):
+    pass
+
+
+def llamar_api(metodo, ruta, datos=None, protegida=True):
+
+    parametros = {"api_key": API_KEY} if protegida else {}
+
+    try:
+        respuesta = requests.request(
+            method=metodo,
+            url=f"{API_BASE_URL}{ruta}",
+            params=parametros,
+            json=datos,
+            timeout=TIMEOUT if metodo == "POST" else 10,
+        )
+
+    except requests.exceptions.Timeout:
+        raise ErrorAPI(
+            "Se ha superado el tiempo de espera."
+        ) from None
+
+    except requests.exceptions.RequestException:
+        raise ErrorAPI(
+            "No se ha podido conectar con la API."
+        ) from None
+
+    errores = {
+        401: "API Key ausente o incorrecta.",
+        404: "No existe una revisión pendiente.",
+        409: "Existe un conflicto con la revisión pendiente.",
+        422: "Los datos enviados no son válidos.",
+        429: "Límite de peticiones superado. Espera un minuto.",
+        500: "Error interno del servidor.",
+        503: "Servicio temporalmente no disponible.",
+        504: "El agente ha superado el tiempo máximo.",
+    }
+
+    if not respuesta.ok:
+        raise ErrorAPI(
+            errores.get(
+                respuesta.status_code,
+                f"Error HTTP {respuesta.status_code}.",
+            )
+        )
+
+    try:
+        return respuesta.json()
+    except ValueError:
+        raise ErrorAPI(
+            "La API ha devuelto una respuesta no válida."
+        ) from None
+
+
+if "thread_id" not in st.session_state:
+    st.session_state.thread_id = str(uuid4())
+
+if "pendiente" not in st.session_state:
+    st.session_state.pendiente = None
+
+if "aviso" not in st.session_state:
+    st.session_state.aviso = None
+
 
 st.title("🏟️ DeporteSevilla AI")
 
-st.write(
-    "Asistente multiagente para consultar información "
-    "deportiva municipal de Sevilla."
+st.caption(
+    "Asistente inteligente de información deportiva "
+    "municipal de Sevilla."
 )
 
 
-# Inicializar el estado de la sesión
-if "grafo" not in st.session_state:
-    st.session_state.grafo = crear_grafo()
+with st.sidebar:
 
-if "resultado" not in st.session_state:
-    st.session_state.resultado = None
+    st.header("Configuración")
 
-if "configuracion" not in st.session_state:
-    st.session_state.configuracion = None
+    st.caption("Servidor FastAPI")
+    st.code(API_BASE_URL, language=None)
 
-if "error_revision" not in st.session_state:
-    st.session_state.error_revision = None
-
-
-# Función para aprobar o rechazar la respuesta
-
-def reanudar(decision):
     try:
-        with st.spinner("Procesando revisión humana..."):
-            resultado_final = st.session_state.grafo.invoke(
-                Command(resume=decision),
-                config=st.session_state.configuracion
-            )
-
-        st.session_state.resultado = resultado_final
-        print(
-            "DEBUG RESULTADO FINAL:",
-            resultado_final.get("estado_revision"),
-            resultado_final.get("aprobado")
+        salud = llamar_api(
+            "GET",
+            "/health",
+            protegida=False,
         )
-        st.session_state.error_revision = None
 
-    except Exception as error:
-        st.session_state.error_revision = str(error)
+        conectado = (
+            salud.get("status") == "ok"
+            and salud.get("database") == "connected"
+        )
 
+    except ErrorAPI:
+        conectado = False
 
-# Formulario de consulta
-with st.form("formulario_consulta"):
-
-    pregunta = st.text_area(
-        "Escribe tu pregunta",
-        placeholder="¿Qué normas regulan las instalaciones deportivas?"
-    )
-
-    imagen = st.file_uploader(
-        "Adjuntar imagen (opcional)",
-        type=["jpg", "jpeg", "png", "webp"]
-    )
-
-    enviar = st.form_submit_button(
-        "Consultar",
-        type="primary"
-    )
-
-
-# Procesar una nueva consulta
-if enviar:
-
-    if not pregunta.strip():
-        st.warning("Debes escribir una pregunta.")
-
+    if conectado:
+        st.success("API y PostgreSQL conectados")
     else:
-        st.session_state.resultado = None
-        st.session_state.error_revision = None
+        st.error("API no disponible")
 
-        estado_inicial = {
-            "pregunta": pregunta.strip(),
-            "agente_actual": "ninguno",
-            "respuesta": "",
-            "fuentes": [],
-            "estado_herramienta": "",
-            "iteraciones": 0
-        }
+    if not API_KEY:
+        st.error("API Key no configurada")
 
-        # Guardar imagen si se ha adjuntado
-        if imagen is not None:
+    st.divider()
 
-            carpeta = Path("data/images")
-            carpeta.mkdir(parents=True, exist_ok=True)
+    auto_aprobar = st.toggle(
+        "Aprobación automática",
+        value=True,
+        disabled=st.session_state.pendiente is not None,
+    )
 
-            ruta = (
-                carpeta
-                / f"{uuid4().hex}{Path(imagen.name).suffix.lower()}"
-            )
+    st.caption(
+        "Desactiva esta opción para revisar las "
+        "respuestas antes de aprobarlas."
+    )
 
-            ruta.write_bytes(imagen.getvalue())
+    st.divider()
 
-            estado_inicial["ruta_imagen"] = str(ruta)
+    st.caption("Identificador de conversación")
 
-        # Crear identificador único para la consulta
-        configuracion = {
-            "configurable": {
-                "thread_id": str(uuid4())
-            },
-            "recursion_limit": 10
-        }
+    st.code(
+        st.session_state.thread_id,
+        language=None,
+    )
 
-        st.session_state.configuracion = configuracion
+    if st.button(
+        "Nueva conversación",
+        use_container_width=True,
+        disabled=st.session_state.pendiente is not None,
+    ):
+        st.session_state.thread_id = str(uuid4())
+        st.session_state.pendiente = None
+        st.session_state.aviso = None
+        st.rerun()
 
-        # Ejecutar el grafo
-        with st.spinner("Consultando especialistas..."):
+    st.button(
+        "Actualizar historial",
+        use_container_width=True,
+    )
+
+
+if st.session_state.aviso:
+    st.warning(st.session_state.aviso)
+    st.session_state.aviso = None
+
+
+historial_disponible = False
+
+if conectado and API_KEY:
+
+    try:
+        mensajes = llamar_api(
+            "GET",
+            f"/threads/{st.session_state.thread_id}/messages",
+        )
+
+        historial_disponible = True
+
+        for mensaje in mensajes:
+
+            with st.chat_message(mensaje["role"]):
+                st.markdown(mensaje["content"])
+
+    except ErrorAPI as error:
+        st.error(str(error))
+
+
+pendiente = st.session_state.pendiente
+
+if pendiente is not None:
+
+    with st.chat_message("user"):
+        st.markdown(pendiente["pregunta"])
+
+    with st.chat_message("assistant"):
+
+        st.warning("Respuesta pendiente de revisión humana")
+
+        st.markdown(pendiente["respuesta"])
+
+        columna1, columna2 = st.columns(2)
+
+        aprobar = columna1.button(
+            "Aprobar",
+            type="primary",
+            use_container_width=True,
+            disabled=not conectado,
+        )
+
+        rechazar = columna2.button(
+            "Rechazar",
+            use_container_width=True,
+            disabled=not conectado,
+        )
+
+        if aprobar or rechazar:
 
             try:
-                st.session_state.resultado = (
-                    st.session_state.grafo.invoke(
-                        estado_inicial,
-                        config=configuracion
-                    )
-                )
+                with st.spinner("Procesando revisión..."):
 
-            except Exception as error:
-                st.session_state.resultado = None
-                st.error(
-                    f"Error durante la consulta: {error}"
-                )
-
-
-# Mostrar errores de revisión, si existen
-if st.session_state.error_revision:
-    st.error(st.session_state.error_revision)
-
-
-# Mostrar revisión humana o resultado final
-resultado = st.session_state.resultado
-
-if resultado is not None:
-
-    # El grafo está esperando una decisión humana
-    if "__interrupt__" in resultado:
-
-        interrupcion = resultado["__interrupt__"][0]
-        datos = interrupcion.value
-
-        st.subheader("🧑‍⚖️ Revisión humana")
-
-        st.write("**Agente:**", datos["agente"])
-        st.write("**Pregunta:**", datos["pregunta"])
-
-        st.markdown("**Respuesta propuesta:**")
-        st.write(datos["respuesta_propuesta"])
-
-        # Mostrar fuentes recuperadas
-        if datos.get("fuentes"):
-
-            with st.expander("Fuentes documentales"):
-
-                for fuente in datos["fuentes"]:
-                    st.write(
-                        f"- {fuente['documento']}, "
-                        f"página {fuente['pagina']}"
+                    resultado = llamar_api(
+                        "POST",
+                        "/approve",
+                        {
+                            "thread_id": st.session_state.thread_id,
+                            "aprobado": aprobar,
+                        },
                     )
 
-        # Botones de revisión humana
-        st.markdown("### Decisión del revisor")
+                if resultado.get("done"):
 
-        columna_aprobar, columna_rechazar = st.columns(2)
+                    st.session_state.pendiente = None
 
-        with columna_aprobar:
-            st.button(
-                "✅ Aprobar",
-                key="aprobar_revision",
-                on_click=reanudar,
-                args=("aprobar",),
-                use_container_width=True,
-                type="primary"
+                    if resultado.get("error"):
+                        st.session_state.aviso = (
+                            resultado["error"]
+                        )
+
+                elif resultado.get("pendiente_hitl"):
+
+                    st.session_state.pendiente["respuesta"] = (
+                        resultado["respuesta"]
+                    )
+
+                st.rerun()
+
+            except ErrorAPI as error:
+                st.error(str(error))
+
+
+pregunta = st.chat_input(
+    "Pregunta sobre instalaciones, normativa o tarifas...",
+    disabled=(
+        not conectado
+        or not API_KEY
+        or not historial_disponible
+        or st.session_state.pendiente is not None
+    ),
+)
+
+
+if pregunta and pregunta.strip():
+
+    with st.chat_message("user"):
+        st.markdown(pregunta)
+
+    try:
+        with st.spinner("Consultando agentes especializados..."):
+
+            resultado = llamar_api(
+                "POST",
+                "/ask",
+                {
+                    "pregunta": pregunta.strip(),
+                    "thread_id": st.session_state.thread_id,
+                    "auto_aprobar": auto_aprobar,
+                },
             )
 
-        with columna_rechazar:
-            st.button(
-                "❌ Rechazar",
-                key="rechazar_revision",
-                on_click=reanudar,
-                args=("rechazar",),
-                use_container_width=True
-            )
+        if resultado.get("pendiente_hitl"):
 
-    # El grafo ha terminado
-    else:
+            st.session_state.pendiente = {
+                "pregunta": pregunta.strip(),
+                "respuesta": resultado["respuesta"],
+            }
 
-        st.subheader("Resultado final")
+        elif resultado.get("error"):
 
-        if resultado.get("aprobado"):
-            st.success("Respuesta aprobada")
+            st.session_state.aviso = resultado["error"]
 
-        elif resultado.get("estado_revision") == "rechazada":
-            st.warning("Respuesta rechazada")
+        st.rerun()
 
-        st.write(resultado.get("respuesta", ""))
-
-        st.caption(
-            f"Agente: {resultado.get('agente_actual', 'ninguno')} | "
-            f"Estado: {resultado.get('estado_herramienta', '')} | "
-            f"Iteraciones: {resultado.get('iteraciones', 0)}"
-        )
+    except ErrorAPI as error:
+        st.error(str(error))
