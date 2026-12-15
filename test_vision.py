@@ -1,4 +1,7 @@
 
+import os
+import pytest
+from PIL import Image
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch, MagicMock
@@ -27,6 +30,20 @@ PREGUNTA = (
 )
 
 
+
+@pytest.fixture
+def imagen_prueba(tmp_path):
+    ruta = tmp_path / "pista.jpeg"
+    Image.new("RGB", (64, 64), color="green").save(
+        ruta, format="JPEG"
+    )
+    return ruta
+
+
+@pytest.mark.skipif(
+    os.getenv("RUN_REAL_TESTS") != "1",
+    reason="Requiere Gemini real e imagen deportiva local",
+)
 def test_analisis_real():
 
     assert RUTA_IMAGEN.is_file(), (
@@ -134,14 +151,14 @@ def test_imagen_demasiado_grande():
     print("[OK] Límite de tamaño controlado.")
 
 
-def test_pregunta_vacia():
+def test_pregunta_vacia(imagen_prueba):
 
     with patch(
         "src.tools.vision.obtener_cliente"
     ) as cliente:
 
         resultado = analizar_imagen(
-            str(RUTA_IMAGEN),
+            str(imagen_prueba),
             ""
         )
 
@@ -156,14 +173,14 @@ def test_pregunta_vacia():
     print("[OK] Pregunta vacía controlada.")
 
 
-def test_pregunta_espacios():
+def test_pregunta_espacios(imagen_prueba):
 
     with patch(
         "src.tools.vision.obtener_cliente"
     ) as cliente:
 
         resultado = analizar_imagen(
-            str(RUTA_IMAGEN),
+            str(imagen_prueba),
             "   "
         )
 
@@ -178,7 +195,7 @@ def test_pregunta_espacios():
     print("[OK] Pregunta con espacios controlada.")
 
 
-def test_error_lectura():
+def test_error_lectura(imagen_prueba):
 
     with patch(
         "src.tools.vision.Path.read_bytes",
@@ -188,7 +205,7 @@ def test_error_lectura():
     ) as cliente:
 
         resultado = analizar_imagen(
-            str(RUTA_IMAGEN),
+            str(imagen_prueba),
             PREGUNTA
         )
 
@@ -203,7 +220,7 @@ def test_error_lectura():
     print("[OK] Error de lectura controlado.")
 
 
-def test_generacion_multimodal():
+def test_generacion_multimodal(imagen_prueba):
 
     cliente = MagicMock()
 
@@ -221,7 +238,7 @@ def test_generacion_multimodal():
     ):
 
         resultado = analizar_imagen(
-            str(RUTA_IMAGEN),
+            str(imagen_prueba),
             PREGUNTA
         )
 
@@ -234,7 +251,7 @@ def test_generacion_multimodal():
     print("[OK] Generación multimodal controlada.")
 
 
-def test_configuracion_multimodal():
+def test_configuracion_multimodal(imagen_prueba):
 
     cliente = MagicMock()
 
@@ -248,7 +265,7 @@ def test_configuracion_multimodal():
     ):
 
         analizar_imagen(
-            str(RUTA_IMAGEN),
+            str(imagen_prueba),
             PREGUNTA
         )
 
@@ -292,13 +309,13 @@ def test_configuracion_multimodal():
     )
 
     assert contenido[1].inline_data.data == (
-        RUTA_IMAGEN.read_bytes()
+        imagen_prueba.read_bytes()
     )
 
     print("[OK] Configuración y contenido multimodal.")
 
 
-def test_respuesta_sin_contenido():
+def test_respuesta_sin_contenido(imagen_prueba):
 
     cliente = MagicMock()
 
@@ -314,7 +331,7 @@ def test_respuesta_sin_contenido():
             )
 
             resultado = analizar_imagen(
-                str(RUTA_IMAGEN),
+                str(imagen_prueba),
                 PREGUNTA
             )
 
@@ -327,7 +344,7 @@ def test_respuesta_sin_contenido():
     print("[OK] Respuesta multimodal vacía controlada.")
 
 
-def test_error_permanente():
+def test_error_permanente(imagen_prueba):
 
     cliente = MagicMock()
 
@@ -354,7 +371,7 @@ def test_error_permanente():
     ) as espera:
 
         resultado = analizar_imagen(
-            str(RUTA_IMAGEN),
+            str(imagen_prueba),
             PREGUNTA
         )
 
@@ -433,26 +450,5 @@ def test_formatos_admitidos():
     print("[OK] Extensiones y tipos MIME admitidos.")
 
 
-def main():
-
-    print("\n=== PRUEBAS DE VISIÓN MULTIMODAL ===\n")
-
-    test_analisis_real()
-    test_imagen_inexistente()
-    test_formato_no_permitido()
-    test_imagen_demasiado_grande()
-    test_pregunta_vacia()
-    test_pregunta_espacios()
-    test_error_lectura()
-    test_generacion_multimodal()
-    test_configuracion_multimodal()
-    test_respuesta_sin_contenido()
-    test_error_permanente()
-    test_formatos_admitidos()
-
-    print("\n=== RESULTADOS ===")
-    print("Pruebas superadas: 12/12")
-
-
 if __name__ == "__main__":
-    main()
+    raise SystemExit(pytest.main([__file__, "-v"]))
