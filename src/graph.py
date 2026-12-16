@@ -70,7 +70,14 @@ def supervisor(estado: EstadoAgentes) -> dict:
     palabras_presupuesto = [
         "presupuesto",
         "calcular",
-        "calcula"
+        "calcula",
+        "cuanto cuesta",
+        "cuanto costaria",
+        "cuanto vale",
+        "cuanto tendria que pagar",
+        "cuanto tengo que pagar",
+        "cuanto me costaria",
+        "cuanto debo pagar"
     ]
 
     # Prioridad 1: análisis de imágenes.
