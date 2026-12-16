@@ -702,29 +702,28 @@ la exactitud factual de la información.
 
 ## 12. Persistencia y gestión de memoria
 
-El grafo se compila utilizando MemorySaver.
+La arquitectura distingue dos modalidades de ejecución:
 
-Cada ejecución dispone de un identificador thread_id.
+- **Ejecución local:** utiliza MemorySaver para conservar los checkpoints durante la vida del proceso.
+- **Ejecución mediante API:** utiliza PostgresSaver para almacenar de forma persistente los checkpoints de LangGraph en PostgreSQL.
 
-El identificador permite:
+Cada conversación dispone de un identificador `thread_id`, que permite:
 
-- Mantener el estado durante una interrupción.
-- Recuperar los checkpoints.
-- Reanudar la ejecución correspondiente.
-- Separar ejecuciones independientes.
+- Identificar y separar conversaciones.
+- Conservar el estado durante una interrupción.
+- Recuperar los checkpoints asociados.
+- Reanudar una ejecución pendiente de revisión humana.
+- Consultar el historial de mensajes.
 
-El mismo thread_id se conserva durante la interrupción
-y posterior reanudación.
+PostgreSQL almacena el historial de conversaciones y las revisiones humanas pendientes mediante la tabla `human_reviews`.
 
-Las nuevas consultas utilizan identificadores independientes.
+La finalización de un turno registra los mensajes del usuario y del asistente, junto con el estado de la revisión, dentro de una transacción.
 
-La memoria permanece en el proceso de ejecución.
+La recuperación de revisiones pendientes tras reiniciar el contenedor Docker se ha validado experimentalmente.
 
-No existe persistencia de conversaciones entre reinicios
-ni memoria conversacional acumulativa entre consultas.
+El historial persistente no implica que el modelo utilice automáticamente todos los mensajes anteriores como contexto conversacional.
 
-La persistencia permanente queda fuera del alcance
-de la versión actual.
+La recuperación de una revisión pendiente tras un redespliegue remoto en Render no ha quedado plenamente verificada.
 
 ## 13. Interfaces de usuario
 
@@ -749,20 +748,63 @@ Responsabilidades:
 
 Archivo:
 
-`app.py`
+`front/streamlit_app.py`
 
 Responsabilidades:
 
-- Proporcionar una interfaz gráfica.
-- Recibir preguntas e imágenes.
-- Gestionar el estado de sesión.
-- Invocar el grafo.
-- Mostrar respuestas propuestas.
-- Gestionar la revisión humana.
-- Presentar el resultado final.
+- Proporcionar una interfaz gráfica para el usuario.
+- Recibir consultas.
+- Gestionar el estado de sesión y el identificador de conversación.
+- Comunicarse con FastAPI mediante peticiones HTTP.
+- Mostrar las respuestas y sus fuentes documentales.
+- Gestionar la aprobación o el rechazo de propuestas.
+- Consultar el historial persistente de mensajes.
 
-La lógica de negocio permanece en los agentes
-y herramientas del directorio src/.
+La interfaz no ejecuta directamente el grafo multiagente.
+
+La lógica de negocio permanece en el backend, dentro de los agentes y herramientas del directorio `src/`.
+
+La URL del backend se configura mediante la variable de entorno `API_BASE_URL`.
+
+En el despliegue final, Streamlit se ejecuta localmente y se comunica mediante HTTPS con la API alojada en Render.
+
+### 13.3. API REST
+
+Archivo:
+
+`app.py`
+
+FastAPI proporciona una interfaz HTTP para ejecutar el sistema multiagente, gestionar las revisiones humanas y consultar el historial persistente.
+
+Endpoints disponibles:
+
+| Método | Ruta | Funcionalidad |
+|---|---|---|
+| GET | `/health` | Comprobación del servicio y PostgreSQL |
+| GET | `/docs` | Documentación interactiva Swagger |
+| POST | `/ask` | Ejecución de consultas |
+| POST | `/approve` | Aprobación o rechazo humano |
+| GET | `/threads/{thread_id}/messages` | Recuperación del historial |
+
+Las operaciones protegidas requieren una clave API.
+
+### 13.4. Despliegue
+
+El backend se empaqueta mediante Docker y se encuentra desplegado en Render.
+
+La arquitectura utiliza:
+
+- Una instancia de FastAPI.
+- Un proceso servidor Uvicorn.
+- PostgreSQL para la persistencia.
+- Google Gemini para generación y embeddings remotos.
+- ChromaDB con un índice documental preconstruido de 350 fragmentos.
+
+El servicio web y la base de datos utilizan los planes gratuitos de Render.
+
+API pública: https://deportesevilla-api.onrender.com
+
+Documentación interactiva: https://deportesevilla-api.onrender.com/docs
 
 ## 14. Evolución respecto a la arquitectura inicial
 
@@ -779,7 +821,7 @@ y herramientas del directorio src/.
 | Estado | Contrato inicialmente previsto | EstadoAgentes |
 | Límites | MAX_ITER y MAX_STEPS | MAX_ITERACIONES y recursion_limit |
 | Restricción de herramientas | Allowlist Python | Allowlist centralizada y validación previa a seis llamadas explícitas |
-| Memoria | MemorySaver | MemorySaver |
+| Memoria | MemorySaver | MemorySaver en local y PostgresSaver en la API |
 | Fallback HTTP | Respaldo local previsto | Mensaje local de indisponibilidad |
 
 Estas modificaciones responden a la evolución
@@ -790,7 +832,11 @@ funcional y técnica del proyecto.
 - Enrutamiento mediante reglas deterministas.
 - Interpretación limitada de consultas ambiguas.
 - Dependencia de servicios externos.
-- Memoria no persistente.
+- Persistencia PostgreSQL sin memoria contextual acumulativa automática.
+- Una ejecución activa del agente por proceso.
+- Dependencia de la disponibilidad de Gemini y Render.
+- Recuperación HITL tras redespliegue remoto no plenamente verificada.
+- Caducidad de la base de datos gratuita el 15/01/2027.
 - Allowlist limitada a las llamadas explícitas del grafo; no es un sandbox ni verifica la identidad de la función asociada al nombre.
 - Ausencia de auditoría estructurada persistente.
 - Fallback HTTP sin fuente alternativa de datos.
@@ -798,29 +844,31 @@ funcional y técnica del proyecto.
 - Posibilidad de errores en respuestas generativas.
 - Vigencia documental no verificada.
 - Presupuestos limitados a la tarifa AS6.
-- Ausencia de autenticación y autorización avanzada.
+- Autenticación mediante clave API, sin OAuth ni gestión avanzada de usuarios.
 
-## 16. Validación de la arquitectura
+### 16.1. Validación final MLOps
 
-La arquitectura se ha validado mediante pruebas
-unitarias, pruebas de integración y pruebas manuales.
+La evolución del proyecto incorpora nuevas pruebas de integración, seguridad HTTP, persistencia y recuperación de revisiones humanas.
 
-Resultados:
+Resultados finales a fecha de 16 de diciembre de 2026:
 
-- 21 archivos de pruebas.
-- 168 pruebas automatizadas superadas en el entorno original (144 anteriores y 24 de seguridad).
-- Validación histórica de 144 pruebas en un entorno independiente, anterior a la integración de seguridad.
-- 17 pruebas unitarias en `test_seguridad.py`.
-- 7 pruebas en `test_seguridad_integracion.py`, incluida una denegación simulada en la ruta documental.
-- Validación del CA05 dentro del alcance evaluado; no se ha probado individualmente el bloqueo integrado de las seis llamadas.
-- Validación manual de CLI y Streamlit.
-- Validación de aprobación y rechazo.
-- Validación del control de iteraciones.
-- Validación de colaboración entre especialistas.
-- Validación de herramientas reales y simuladas.
+- 200 pruebas automatizadas superadas.
+- 0 pruebas fallidas.
+- 1 advertencia de deprecación.
+- Tiempo de ejecución: 32,18 segundos.
+- 350 fragmentos documentales indexados.
+- Embeddings de 384 dimensiones con normalización L2.
+- Recuperación HITL tras reiniciar Docker.
+- Historial persistente sin duplicados en los casos evaluados.
+- Validación funcional de FastAPI en Render.
+- Integración de Streamlit mediante HTTPS.
+- Redespliegue manual de la API completado correctamente.
 
-Estos resultados acreditan el funcionamiento de los casos
-evaluados, sin implicar una cobertura completa del código.
+La migración de embeddings locales a embeddings remotos de Gemini permitió reducir el tamaño de la imagen Docker aproximadamente un 60,5 %, pasando de 3,82 GB a 1,51 GB.
+
+Durante las pruebas locales con un límite de 512 MiB de memoria se observó un consumo de 151,4 MiB. Esta medición no representa el consumo máximo de memoria.
+
+Los resultados acreditan el funcionamiento de los escenarios evaluados, sin implicar una cobertura completa ni garantizar la recuperación ante cualquier fallo.
 
 ## 17. Documentación relacionada
 

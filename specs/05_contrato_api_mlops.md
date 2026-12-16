@@ -75,9 +75,15 @@ reutilizando el agente multiagente y el RAG del Project Break 2.
 - Aislar el historial por thread_id.
 - Mantener el historial después de un redeploy.
 
-MemorySaver permanece en memoria. Un reinicio puede
-perder una revisión humana pendiente, pero no los
-turnos cerrados almacenados en PostgreSQL.
+La API utiliza PostgresSaver para almacenar los checkpoints de LangGraph en PostgreSQL.
+
+La tabla `human_reviews` permite gestionar el estado de las revisiones humanas y recuperar ejecuciones pendientes.
+
+El cierre de un turno registra los mensajes y el estado de revisión dentro de una transacción.
+
+MemorySaver se conserva para las ejecuciones locales compatibles.
+
+La recuperación de revisiones pendientes tras reiniciar Docker se ha validado localmente. La recuperación de una revisión pendiente tras un redespliegue remoto no ha quedado plenamente verificada.
 
 El historial SQL no implica memoria contextual del LLM.
 
@@ -94,11 +100,17 @@ El historial SQL no implica memoria contextual del LLM.
 | 503 | Servicio no disponible, agente ocupado o API_KEY sin configurar |
 | 504 | Tiempo máximo de ejecución superado |
 
-La API key se recibe mediante el parámetro api_key.
+La clave API se recibe mediante el parámetro de consulta `api_key`.
 
-Las rutas protegidas tendrán rate limit.
+Las rutas protegidas incorporan un mecanismo de limitación de peticiones.
 
-CORS será configurable mediante variables de entorno.
+CORS es configurable mediante variables de entorno.
+
+El servicio admite una ejecución activa del agente por proceso. Las solicitudes concurrentes adicionales pueden recibir HTTP 503.
+
+La transmisión de credenciales mediante parámetros de consulta constituye una limitación de seguridad, debido a su posible exposición en historiales, herramientas de diagnóstico o registros externos.
+
+Las credenciales deben mantenerse fuera del código fuente y renovarse cuando exista una exposición accidental.
 
 ## 8. Registros
 
@@ -127,20 +139,38 @@ Los secretos permanecerán fuera del repositorio.
 
 ## 10. Criterios de aceptación
 
-- [ ] Swagger disponible sin autenticación.
-- [ ] Health comprueba la conexión con PostgreSQL.
-- [ ] Ask ejecuta herramientas reales del PB2.
-- [ ] Aprobación automática funcional.
-- [ ] Aprobación manual funcional.
-- [ ] Rechazo manual funcional.
-- [ ] Historial persistente y ordenado.
-- [ ] Aislamiento entre conversaciones.
-- [ ] Respuestas 401, 422, 429, 503 y 504 verificadas.
-- [ ] Registros sin secretos.
-- [ ] Streamlit funciona exclusivamente mediante HTTP.
-- [ ] Docker funciona en local.
-- [ ] API pública disponible en Render.
-- [ ] Historial conservado después de un redeploy.
+| Criterio | Estado |
+|---|---|
+| Swagger disponible sin autenticación | Validado |
+| Health comprueba PostgreSQL | Validado |
+| Ask ejecuta herramientas reales del PB2 | Validado |
+| Aprobación automática funcional | Validado |
+| Aprobación manual funcional | Validado |
+| Rechazo manual funcional | Validado en local |
+| Historial persistente y ordenado | Validado |
+| Aislamiento entre conversaciones | Validado en los casos evaluados |
+| Respuestas HTTP de seguridad y control | Validación automatizada y funcional |
+| Registros sin secretos | Validación limitada |
+| Streamlit funciona mediante HTTP | Validado |
+| Docker funciona en local | Validado |
+| API pública disponible en Render | Validado |
+| Redespliegue manual en Render | Validado |
+| Recuperación HITL tras reinicio local | Validado |
+| Recuperación HITL pendiente tras redespliegue remoto | No plenamente verificado |
+
+### Evidencias de despliegue
+
+- URL: https://deportesevilla-api.onrender.com
+- Swagger: https://deportesevilla-api.onrender.com/docs
+- Servicio web: Render Free.
+- Base de datos: PostgreSQL Free.
+- Fecha de validación: 16/12/2026.
+- Commit del redespliegue manual: `574d3b4`.
+- Duración del redespliegue: 1 minuto y 4 segundos.
+- Presupuesto de prueba: 16,00 €.
+- Historial recuperado: dos mensajes sin duplicados.
+
+La base de datos gratuita tiene fecha de caducidad el 15/01/2027.
 
 ## 11. Fuera de alcance
 

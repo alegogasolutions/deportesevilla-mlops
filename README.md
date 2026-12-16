@@ -1,21 +1,435 @@
-
 # DeporteSevilla AI — Project Break 3: MLOps
 
-Evolución del agente multiagente DeporteSevilla AI del PB2
-hacia un servicio desplegado mediante FastAPI, PostgreSQL,
-Docker y Render.
+**Sistema inteligente multiagente para consultas sobre deporte municipal de Sevilla.**
 
-## Contrato HTTP
+![Python](https://img.shields.io/badge/Python-3.10-blue)
+![FastAPI](https://img.shields.io/badge/FastAPI-REST-009688)
+![LangGraph](https://img.shields.io/badge/LangGraph-Multiagent-green)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Persistence-336791)
+![Docker](https://img.shields.io/badge/Docker-Deployment-2496ED)
+![Tests](https://img.shields.io/badge/Tests-200%20passed-brightgreen)
+![Render](https://img.shields.io/badge/Render-Free%20Tier-purple)
 
-| Método | Ruta | API key | Función |
+## 1. Descripción del proyecto
+
+DeporteSevilla AI es un proyecto educativo de inteligencia artificial aplicada que facilita la consulta de información deportiva de Sevilla mediante lenguaje natural.
+
+El sistema combina una arquitectura multiagente basada en LangGraph, recuperación aumentada mediante generación (RAG), servicios HTTP, cálculos deterministas, capacidades multimodales y supervisión humana (Human-in-the-Loop).
+
+El Project Break 3 amplía la implementación desarrollada durante el Project Break 2 mediante la incorporación de una API REST, persistencia PostgreSQL, optimización de recursos, empaquetado con Docker y despliegue en la nube.
+
+### Objetivos
+
+- Facilitar el acceso a información deportiva de Sevilla.
+- Consultar documentación normativa y económica mediante lenguaje natural.
+- Recuperar información sobre instalaciones deportivas.
+- Calcular presupuestos de alquiler de pistas de pádel.
+- Analizar imágenes deportivas mediante herramientas multimodales.
+- Coordinar agentes especializados.
+- Incorporar mecanismos de seguridad, trazabilidad y supervisión humana.
+- Desplegar el sistema como un servicio HTTP reproducible y optimizado para recursos limitados.
+
+## 2. Estado del proyecto
+
+**Desarrollo y despliegue funcional finalizados.**
+
+Última validación funcional: 16 de diciembre de 2026.
+
+| Componente | Estado |
+|---|---|
+| Arquitectura multiagente | Implementada |
+| Supervisor inteligente | Implementado |
+| RAG híbrido | Implementado |
+| Embeddings remotos Gemini | Implementados |
+| Consultas HTTP de instalaciones | Implementadas |
+| Calculadora determinista | Implementada |
+| Herramienta multimodal | Implementada en el núcleo |
+| Human-in-the-Loop | Implementado |
+| API REST con FastAPI | Validada |
+| Persistencia PostgreSQL | Validada |
+| Checkpoints persistentes | Validados en Docker local |
+| Seguridad y control de ejecución | Implementados |
+| Docker optimizado | Validado |
+| Despliegue en Render | Validado |
+| Streamlit como cliente HTTP | Validado |
+| Pruebas automatizadas | 200 superadas |
+
+### Acceso al servicio
+
+- [API desplegada en Render](https://deportesevilla-api.onrender.com)
+- [Documentación interactiva Swagger](https://deportesevilla-api.onrender.com/docs)
+- [Comprobación de salud](https://deportesevilla-api.onrender.com/health)
+- [Repositorio GitHub](https://github.com/alegogasolutions/deportesevilla-mlops)
+
+El backend está desplegado en Render mediante un servicio web y una base de datos PostgreSQL del plan gratuito.
+
+Streamlit se ejecuta localmente y se comunica con la API mediante HTTPS.
+
+El servicio gratuito puede suspenderse durante períodos de inactividad, provocando una demora en la primera petición.
+
+## 3. Arquitectura del sistema
+
+La arquitectura separa la presentación, la exposición HTTP, la lógica multiagente, las herramientas especializadas y la persistencia.
+
+```mermaid
+flowchart TD
+    U[Usuario] --> ST[Streamlit local]
+    ST -->|HTTPS| API[FastAPI en Render]
+    API --> SEC[Seguridad y control de ejecución]
+    SEC --> S[Supervisor LangGraph]
+    CLI[Interfaz CLI] --> S
+
+    S --> D[Agente documental]
+    S --> A[Agente de servicios]
+
+    D --> RAG[RAG híbrido]
+    RAG --> CH[ChromaDB]
+    RAG --> G[Google Gemini]
+
+    D -->|Tarifa recuperada| A
+    A --> HTTP[Servicio HTTP de instalaciones]
+    A --> CALC[Calculadora determinista]
+    A --> V[Herramienta multimodal]
+
+    D --> H[Revisión humana]
+    A --> H
+
+    H --> F[Resultado final]
+    API --> PG[(PostgreSQL)]
+    H -. Checkpoints de la API .-> PG
+```
+
+### 3.1. Supervisor
+
+Identifica el tipo de consulta, selecciona el agente especializado, extrae los parámetros de los presupuestos y controla el número de iteraciones.
+
+El enrutamiento se realiza mediante reglas deterministas.
+
+### 3.2. Agente documental
+
+Recupera información normativa y económica mediante RAG, identifica fuentes documentales y obtiene las tarifas necesarias para los presupuestos.
+
+### 3.3. Agente de servicios
+
+Consulta instalaciones deportivas mediante HTTP, realiza cálculos deterministas, analiza imágenes en las modalidades compatibles y gestiona errores de servicios externos.
+
+### 3.4. Colaboración entre agentes
+
+En las consultas económicas, el supervisor identifica los parámetros, el agente documental recupera la tarifa y el agente de servicios realiza el cálculo.
+
+Esta separación reduce el riesgo de generar precios sin respaldo documental o delegar operaciones monetarias al modelo generativo.
+
+## 4. Sistema RAG
+
+El sistema utiliza documentación almacenada en `data/raw/`.
+
+| Documento | Formato | Contenido |
+|---|---|---|
+| `ordenanza_precios.pdf` | PDF | Ordenanza de precios públicos de 2021 |
+| `reglamento_imd.pdf` | PDF | Reglamento de instalaciones deportivas de 2018 |
+| `informacion_proyecto.md` | Markdown | Información contextual del proyecto |
+
+### Configuración del índice
+
+| Parámetro | Valor |
+|---|---|
+| Modelo de embeddings configurado | `gemini-embedding-001` |
+| Dimensiones | 384 |
+| Normalización | L2 |
+| Distancia vectorial | Coseno |
+| Base de datos vectorial | ChromaDB |
+| Colección | `deportesevilla` |
+| Fragmentos documentales | 350 |
+| Tamaño de fragmentación | 1000 caracteres |
+| Solapamiento | 200 caracteres |
+
+La recuperación combina búsqueda semántica, búsqueda léxica BM25, fusión mediante Reciprocal Rank Fusion (RRF) y priorización de términos deportivos.
+
+Las respuestas documentales incorporan referencias a los documentos recuperados y sus páginas.
+
+El índice preconstruido se distribuye con el repositorio y se incorpora a la imagen Docker. Esto evita regenerarlo durante cada despliegue.
+
+El manifiesto `data/rag_manifest.json` registra la configuración del índice y los hashes SHA-256 de los archivos correspondientes.
+
+La comprobación dimensional no demuestra por sí sola la procedencia histórica del modelo utilizado para generar los embeddings.
+
+## 5. Herramientas especializadas
+
+| Herramienta | Funcionalidad |
+|---|---|
+| RAG documental | Consultas fundamentadas en documentación |
+| HTTP | Consulta de instalaciones deportivas |
+| Calculadora determinista | Presupuestos mediante tarifas documentales |
+| Visión multimodal | Análisis de imágenes deportivas |
+
+La calculadora utiliza `Decimal` de Python para realizar operaciones monetarias.
+
+Actualmente, los presupuestos están limitados a la tarifa AS6 de alquiler de pistas de pádel.
+
+La herramienta HTTP consulta el Censo de Instalaciones Deportivas de Andalucía. Ante errores externos, devuelve una respuesta controlada de indisponibilidad, sin inventar datos.
+
+La herramienta multimodal permanece disponible en el núcleo del proyecto y en las modalidades de ejecución compatibles. El contrato HTTP actual está orientado a consultas textuales.
+
+## 6. Human-in-the-Loop y persistencia
+
+El sistema incorpora interrupciones dinámicas de LangGraph para solicitar una decisión humana antes de finalizar determinadas respuestas.
+
+La API permite dos modalidades:
+
+- `auto_aprobar=true`: resolución automática de la revisión.
+- `auto_aprobar=false`: interrupción y espera de aprobación o rechazo.
+
+Las ejecuciones locales compatibles utilizan MemorySaver.
+
+La API utiliza PostgresSaver para conservar los checkpoints de LangGraph en PostgreSQL. También almacena el historial de conversaciones y el estado de las revisiones humanas mediante la tabla `human_reviews`.
+
+Cada conversación se identifica mediante `thread_id`.
+
+La finalización de un turno registra los mensajes y el estado de revisión dentro de una transacción.
+
+Se ha validado la recuperación de una revisión pendiente después de reiniciar Docker local, así como la recuperación del historial sin duplicados en los casos evaluados.
+
+La recuperación de una revisión pendiente tras un redespliegue remoto no ha quedado plenamente verificada.
+
+El historial persistente no implica memoria contextual acumulativa automática del modelo.
+
+## 7. Tecnologías utilizadas
+
+| Tecnología | Finalidad |
+|---|---|
+| Python | Lenguaje de programación |
+| LangGraph | Orquestación multiagente |
+| Google Gemini | Generación, embeddings y visión |
+| Google Gen AI SDK | Comunicación con Gemini |
+| ChromaDB | Almacenamiento vectorial |
+| BM25 | Recuperación léxica |
+| FastAPI | Exposición de la API REST |
+| Pydantic | Validación de datos |
+| PostgreSQL | Persistencia de conversaciones y revisiones |
+| SQLModel | Gestión de datos relacionales |
+| PostgresSaver | Persistencia de checkpoints |
+| Streamlit | Interfaz gráfica |
+| Uvicorn | Servidor ASGI |
+| Docker | Empaquetado y despliegue |
+| Render | Alojamiento en la nube |
+| pytest | Pruebas automatizadas |
+| Git y GitHub | Control de versiones |
+
+## 8. Estructura principal del proyecto
+
+```text
+deportesevilla-mlops/
+├── data/
+│   ├── raw/
+│   ├── chroma/
+│   ├── images/
+│   └── rag_manifest.json
+├── entregables/
+│   └── informe_decisiones.md
+├── front/
+│   └── streamlit_app.py
+├── rag/
+├── specs/
+│   ├── 01_producto.md
+│   ├── 02_requisitos.md
+│   ├── 03_arquitectura.md
+│   ├── 04_criterios_aceptacion.md
+│   └── 05_contrato_api_mlops.md
+├── src/
+│   ├── tools/
+│   ├── graph.py
+│   ├── state.py
+│   ├── seguridad.py
+│   ├── embed.py
+│   ├── retrieve.py
+│   └── gemini_client.py
+├── tests/
+├── app.py
+├── cli_agentes.py
+├── main.py
+├── Dockerfile
+├── requirements.txt
+├── .env.example
+├── .gitignore
+└── README.md
+```
+
+El árbol representa los componentes principales y no constituye un inventario exhaustivo de todos los archivos.
+
+## 9. Instalación y configuración
+
+Las instrucciones siguientes están orientadas a Windows y PowerShell.
+
+### 9.1. Requisitos previos
+
+- Python 3.10.11, versión utilizada durante la validación.
+- Git.
+- Conexión a Internet.
+- Clave API válida de Google Gemini.
+- PostgreSQL para ejecutar el backend local.
+- Docker, si se utiliza la modalidad de ejecución mediante contenedores.
+
+### 9.2. Clonar el repositorio
+
+```powershell
+git clone -b feature/low-memory-deployment https://github.com/alegogasolutions/deportesevilla-mlops.git
+
+cd deportesevilla-mlops
+```
+
+### 9.3. Crear el entorno virtual
+
+```powershell
+python -m venv .venv
+
+.\.venv\Scripts\Activate.ps1
+```
+
+### 9.4. Instalar dependencias
+
+```powershell
+python -m pip install -r requirements.txt
+
+python -m pip check
+```
+
+### 9.5. Configurar las variables de entorno
+
+Si todavía no existe un archivo `.env`:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Editar el archivo `.env` utilizando valores propios.
+
+```dotenv
+GEMINI_API_KEY=TU_CLAVE_GEMINI
+API_KEY=TU_CLAVE_PRIVADA
+DATABASE_URL=TU_URL_POSTGRESQL
+API_BASE_URL=http://127.0.0.1:8000
+ASK_TIMEOUT_SECONDS=120
+RATE_LIMIT_PER_MINUTE=20
+CORS_ORIGINS=http://localhost:8501
+PORT=8000
+```
+
+| Variable | Finalidad |
+|---|---|
+| `GEMINI_API_KEY` | Acceso a Google Gemini |
+| `API_KEY` | Autenticación de la API |
+| `DATABASE_URL` | Conexión PostgreSQL |
+| `API_BASE_URL` | Dirección del backend para Streamlit |
+| `ASK_TIMEOUT_SECONDS` | Tiempo máximo de ejecución |
+| `RATE_LIMIT_PER_MINUTE` | Límite de peticiones |
+| `CORS_ORIGINS` | Orígenes HTTP permitidos |
+| `PORT` | Puerto del servidor |
+
+La clave de Gemini puede obtenerse en [Google AI Studio](https://aistudio.google.com/apikey).
+
+Los valores anteriores son ejemplos de configuración. No deben incorporarse credenciales reales al repositorio.
+
+### 9.6. Índice documental
+
+El repositorio incluye un índice ChromaDB preconstruido, por lo que no es necesario regenerarlo para la ejecución ordinaria.
+
+Si se modifica el corpus o se necesita reconstruir el índice, detener primero los procesos que lo estén utilizando.
+
+Conservar una copia de respaldo del índice anterior:
+
+```powershell
+Move-Item -Path .\data\chroma -Destination "$env:TEMP\deportesevilla_chroma_$(Get-Date -Format yyyyMMdd_HHmmss)"
+```
+
+Ejecutar la indexación:
+
+```powershell
+python main.py indexar
+```
+
+Validar la recuperación documental:
+
+```powershell
+python -m pytest test_indice_tarifas.py tests/test_retrieve.py -v
+```
+
+La generación de embeddings requiere acceso a Gemini y está sujeta a sus cuotas y disponibilidad.
+
+## 10. Ejecución de la aplicación
+
+### 10.1. Backend local
+
+Con PostgreSQL disponible y las variables de entorno configuradas:
+
+```powershell
+python -m uvicorn app:app --host 127.0.0.1 --port 8000
+```
+
+Documentación interactiva:
+
+http://127.0.0.1:8000/docs
+
+### 10.2. Streamlit con backend local
+
+Desde otra terminal, con el entorno virtual activado:
+
+```powershell
+$env:API_BASE_URL = "http://127.0.0.1:8000"
+
+python -m streamlit run front/streamlit_app.py
+```
+
+### 10.3. Streamlit con backend remoto
+
+```powershell
+$env:API_BASE_URL = "https://deportesevilla-api.onrender.com"
+
+python -m streamlit run front/streamlit_app.py
+```
+
+La variable `API_KEY` debe contener la clave configurada en el backend correspondiente.
+
+Abrir la interfaz en:
+
+http://localhost:8501
+
+### 10.4. Interfaz de línea de comandos
+
+```powershell
+python cli_agentes.py
+```
+
+La CLI conserva la modalidad de ejecución directa del sistema multiagente y permite gestionar la revisión humana.
+
+### 10.5. Ejecución mediante Docker
+
+Construir la imagen:
+
+```powershell
+docker build -t deportesevilla-mlops:gemini-v2 .
+```
+
+Ejecutar el contenedor:
+
+```powershell
+docker run --rm --name deportesevilla-api --env-file .env -e PORT=8000 -p 8000:8000 deportesevilla-mlops:gemini-v2
+```
+
+La dirección configurada en `DATABASE_URL` debe ser accesible desde el contenedor. Si PostgreSQL se ejecuta en el equipo anfitrión mediante Docker Desktop, puede ser necesario utilizar `host.docker.internal` en lugar de `localhost`.
+
+## 11. Contrato HTTP
+
+| Método | Ruta | Autenticación | Función |
 |---|---|---|---|
 | GET | `/health` | No | Estado del servicio y PostgreSQL |
 | GET | `/docs` | No | Documentación Swagger |
-| POST | `/ask` | Sí | Ejecutar un turno del agente |
+| POST | `/ask` | Sí | Ejecutar una consulta |
 | POST | `/approve` | Sí | Aprobar o rechazar una propuesta |
-| GET | `/threads/{thread_id}/messages` | Sí | Recuperar historial |
+| GET | `/threads/{thread_id}/messages` | Sí | Recuperar el historial |
 
-### Ejemplo de petición a /ask
+Las rutas protegidas reciben la clave mediante el parámetro de consulta `api_key`.
+
+### Ejemplo de petición a `/ask`
 
 ```json
 {
@@ -25,7 +439,7 @@ Docker y Render.
 }
 ```
 
-### Ejemplo de petición a /approve
+### Ejemplo de petición a `/approve`
 
 ```json
 {
@@ -34,684 +448,263 @@ Docker y Render.
 }
 ```
 
-### Códigos HTTP previstos
+### Códigos HTTP
 
 | Código | Significado |
 |---|---|
 | 200 | Petición procesada |
-| 401 | API key ausente o incorrecta |
+| 401 | Clave API ausente o incorrecta |
 | 404 | Revisión pendiente inexistente |
 | 409 | Conflicto con un turno pendiente |
-| 422 | Entrada inválida |
+| 422 | Datos de entrada inválidos |
 | 429 | Límite de peticiones superado |
-| 503 | Servicio no disponible |
-| 504 | Tiempo de espera superado |
+| 503 | Servicio no disponible o agente ocupado |
+| 504 | Tiempo máximo de ejecución superado |
 
-## Desarrollo dirigido por especificaciones (SDD)
+El contrato completo se encuentra en [SDD 05 — Contrato HTTP MLOps](specs/05_contrato_api_mlops.md).
 
-El contrato HTTP se define antes de implementar la API.
+## 12. Ejemplos de uso
 
-Especificación:
-[Contrato HTTP MLOps](specs/05_contrato_api_mlops.md).
+### Consulta documental
 
-## Estado del proyecto
+> ¿Qué establece el reglamento sobre las reservas de pistas deportivas?
 
-En desarrollo. El contrato anterior describe el comportamiento
-previsto del servicio.
+### Consulta de instalaciones
 
----
+> ¿Qué instalaciones deportivas tienen piscina en Sevilla?
 
-## Documentación heredada del Project Break 2
+### Presupuesto de pádel
 
-DeporteSevilla AI
-Sistema inteligente multiagente para consultas sobre deporte municipal de Sevilla, desarrollado como proyecto educativo de inteligencia artificial aplicada.
+> ¿Cuánto cuesta reservar una pista de pádel durante 2 horas con iluminación?
 
-La aplicación combina una arquitectura multiagente basada en LangGraph, recuperación aumentada mediante generación (RAG), servicios HTTP, cálculos deterministas, análisis multimodal de imágenes y supervisión humana (Human-in-the-Loop).
+Resultado obtenido durante la validación:
 
-1. Objetivos del proyecto
+| Concepto | Valor |
+|---|---:|
+| Duración | 120 minutos |
+| Bloques de facturación | 4 |
+| Precio base por bloque | 2,50 € |
+| Suplemento de iluminación | 1,50 € |
+| Precio total por bloque | 4,00 € |
+| **Presupuesto total** | **16,00 €** |
 
-- Facilitar el acceso a información deportiva de Sevilla.
-- Consultar documentación normativa y económica mediante lenguaje natural.
-- Recuperar información de instalaciones deportivas desde fuentes oficiales.
-- Calcular presupuestos de alquiler de pistas de pádel.
-- Analizar imágenes de instalaciones deportivas.
-- Coordinar agentes especializados mediante LangGraph.
-- Incorporar mecanismos de control, trazabilidad y supervisión humana.
-- Reducir el riesgo de respuestas sin respaldo documental.
+Los importes corresponden a la documentación indexada y no constituyen una confirmación de los precios vigentes.
 
-2. Estado del proyecto
-   La implementación funcional se encuentra desarrollada y validada mediante pruebas automatizadas.
-   Componente Estado
-   Sistema RAG Implementado
-   Recuperación semántica y léxica Implementado
-   Arquitectura multiagente Implementado
-   Supervisor Implementado
-   Agente documental Implementado
-   Agente de servicios Implementado
-   Herramienta HTTP con fallback Implementado
-   Calculadora determinista Implementado
-   Visión multimodal Implementado
-   Control de iteraciones Implementado
-   Human-in-the-Loop Implementado
-   Interfaz CLI Implementado
-   Interfaz Streamlit Implementado
-   Control de permisos por agente Implementado y validado
-   Pruebas automatizadas 168 superadas
-   Validación de dependencias Completada para la batería original de 144 pruebas
-   Regeneración del índice 350 fragmentos; 16 pruebas superadas
-   Trazabilidad de ejecución Validada mediante CLI (CA08)
+## 13. Optimización MLOps
 
-3. Arquitectura multiagente
-   El sistema utiliza LangGraph para coordinar un supervisor y dos agentes especializados.
+La versión inicial utilizaba embeddings locales mediante Sentence Transformers y PyTorch.
 
-```mermaid
-flowchart TD
-    CLI[Interfaz CLI] --> S[Supervisor]
-    UI[Interfaz Streamlit] --> S
+Para reducir el consumo de recursos y facilitar el despliegue en planes gratuitos, se migró a embeddings remotos de Gemini.
 
-    S -->|Consulta documental o presupuesto| D[Agente documental]
-    S -->|Instalaciones o imagen| A[Agente de servicios]
-    S -->|Consulta inválida, bloqueo o límite| F[Fin]
+### Comparación del tamaño de la imagen Docker
 
-    D -->|Consulta documental correcta| H[Revisión humana]
-    D -->|Tarifa recuperada| A
-    D -->|Error o bloqueo| F
+| Versión | Tamaño aproximado |
+|---|---:|
+| PyTorch original | 3,82 GB |
+| Gemini v1 | 1,50 GB |
+| Gemini v2 | 1,51 GB |
 
-    A -->|Resultado correcto| H
-    A -->|Error o bloqueo| F
+**Reducción aproximada del tamaño de la imagen: 60,5 %.**
 
-    H -->|Aprobar| OK[Respuesta aprobada]
-    H -->|Rechazar| NO[Respuesta rechazada]
+La versión Gemini v2 incorpora persistencia de checkpoints y revisiones humanas.
 
-    OK --> F
-    NO --> F
+### Benchmark local
+
+| Indicador | Gemini v1 | Gemini v2 |
+|---|---:|---:|
+| Consultas correctas | 6/6 | 6/6 |
+| Latencia media | 5,50 s | 7,98 s |
+| Mediana | 4,04 s | 5,90 s |
+| Memoria observada | 153,3 MiB | 151,4 MiB |
+
+La versión final se evaluó localmente con un límite de 512 MiB de memoria y 0,1 CPU.
+
+No se observaron errores por agotamiento de memoria durante las pruebas. Las mediciones representan observaciones puntuales, no valores máximos de consumo.
+
+La prueba de concurrencia produjo una petición correcta y dos respuestas HTTP 503, de acuerdo con el mecanismo de exclusión de ejecuciones simultáneas.
+
+Los resultados corresponden a un conjunto reducido de consultas y no constituyen una prueba exhaustiva de carga.
+
+## 14. Pruebas automatizadas
+
+El proyecto dispone de pruebas unitarias, de integración y de validación de herramientas reales y simuladas.
+
+### Evolución de resultados
+
+| Fase | Pruebas superadas |
+|---|---:|
+| Implementación inicial PB2 | 144 |
+| Integración de seguridad | 168 |
+| Integración MLOps | 198 |
+| Persistencia HITL definitiva | 200 |
+
+### Resultado final
+
+```text
+200 passed, 1 warning in 32.18s
 ```
 
-Las seis llamadas explícitas a herramientas del grafo pasan por ejecutar_herramienta() en src/seguridad.py. Este control transversal no añade un nodo al grafo.
-3.1. Supervisor
-El supervisor recibe la consulta del usuario y determina qué agente debe intervenir.
+La advertencia corresponde a una deprecación relacionada con una dependencia de telemetría.
 
-Sus responsabilidades son:
+Para ejecutar las pruebas:
 
-- Identificar el tipo de consulta mediante reglas deterministas.
-- Seleccionar el agente especializado.
-- Extraer los parámetros necesarios para los presupuestos.
-- Controlar el número de iteraciones.
-- Finalizar consultas inválidas o incompletas.
-  3.2. Agente documental
-  Especializado en la recuperación de información documental.
-
-Sus funciones principales son:
-
-- Consultar la base de conocimiento mediante RAG.
-- Recuperar información normativa.
-- Identificar documentos y páginas de origen.
-- Recuperar tarifas de alquiler de pistas de pádel.
-- Compartir información estructurada con el agente de servicios.
-  3.3. Agente de servicios
-  Especializado en operaciones y herramientas externas.
-
-Sus funciones principales son:
-
-- Consultar instalaciones deportivas mediante HTTP.
-- Calcular presupuestos utilizando tarifas documentales.
-- Analizar imágenes mediante Gemini.
-- Gestionar errores de los servicios externos.
-- Formatear los resultados para el usuario.
-  3.4. Colaboración entre agentes
-  Las consultas de presupuesto requieren la intervención de ambos agentes.
-
-El flujo es:
-
-1. El supervisor identifica los parámetros solicitados.
-2. El agente documental recupera la tarifa correspondiente.
-3. La tarifa se incorpora al estado compartido de LangGraph.
-4. El agente de servicios recibe la información.
-5. La calculadora realiza la operación determinista.
-6. La respuesta se somete a revisión humana.
-   Esta colaboración evita que el modelo generativo tenga que inventar precios o realizar directamente las operaciones económicas.
-7. Sistema RAG
-   El proyecto implementa un sistema de Retrieval-Augmented Generation (RAG) para responder consultas utilizando documentación almacenada localmente.
-   4.1. Fuentes documentales
-   La base de conocimiento utiliza dos formatos documentales: PDF y Markdown.
-   Documento Formato Contenido
-   ordenanza_precios.pdf PDF Ordenanza de precios públicos de 2021
-   reglamento_imd.pdf PDF Reglamento de instalaciones deportivas de 2018
-   informacion_proyecto.md Markdown Información contextual del proyecto
-
-Los documentos se encuentran en data/raw/.
-4.2. Proceso de indexación
-
-```mermaid
-flowchart TD
-    A[Documentos PDF y Markdown] --> B[Extracción de texto]
-    B --> C[Fragmentación]
-    C --> D[Generación de embeddings]
-    D --> E[ChromaDB]
+```powershell
+python -m pytest -v
 ```
 
-El proceso incluye:
+La validación completa con servicios reales se realizó habilitando:
 
-- Extracción de texto mediante pypdf y lectura de Markdown.
-- Fragmentación en bloques de 1000 caracteres.
-- Solapamiento de 200 caracteres.
-- Generación local de embeddings.
-- Almacenamiento persistente en ChromaDB.
-- Conservación de metadatos de documento y página.
-  Modelo de embeddings:
+```powershell
+$env:RUN_REAL_TESTS = "1"
 
-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
-
-La regeneración desde cero del índice local produjo 350 fragmentos documentales en 11 lotes. Se superaron las 16 pruebas de indexación y recuperación en 16,45 segundos. Los metadatos fuente y pagina satisfacen funcionalmente el criterio CA01, que originalmente solicitaba source.
-4.3. Recuperación híbrida
-El sistema combina:
-
-- Recuperación semántica mediante embeddings.
-- Recuperación léxica mediante BM25.
-- Fusión de resultados mediante Reciprocal Rank Fusion (RRF).
-- Priorización de coincidencias con términos deportivos.
-
-```mermaid
-flowchart TD
-    Q[Consulta del usuario] --> S[Búsqueda semántica]
-    Q --> L[Búsqueda léxica BM25]
-    S --> R[Fusión RRF]
-    L --> R
-    R --> P[Priorización de términos deportivos]
-    P --> C[Contexto documental]
-    C --> G[Gemini]
-    G --> A[Respuesta y fuentes recuperadas]
+python -m pytest -v
 ```
 
-La recuperación híbrida facilita la identificación de información específica, especialmente códigos de tarifas y términos presentes en tablas documentales.
-4.4. Trazabilidad
-Las respuestas documentales incorporan referencias a los documentos recuperados y sus páginas.
+Las pruebas que utilizan servicios reales requieren las credenciales correspondientes, conexión a Internet y una base de datos PostgreSQL aislada para pruebas.
 
-Las fuentes recuperadas permiten revisar el contexto utilizado por el sistema, aunque no garantizan por sí solas la exactitud de todas las afirmaciones generadas.
-4.5. Abstención fuera del corpus
-Se han superado tres pruebas manuales mediante consultar_documentos, con recuperación real y Gemini: capital de Japón, precio del abono de transporte de Madrid y tarifa de pádel en 2050. En los tres casos el modelo reconoció que el corpus no permitía responder. El estado técnico ok no distingue la abstención de una respuesta fundamentada; las fuentes recuperadas pueden ser irrelevantes. No se garantiza la abstención en todos los escenarios. 5. Herramientas implementadas
-5.1. Herramienta RAG
-Archivo: src/tools/rag_ask.py
+No debe utilizarse la base de datos de producción para ejecutar pruebas que puedan modificar o eliminar información.
 
-Recupera fragmentos relevantes de la base de conocimiento y genera respuestas contextualizadas mediante Gemini.
+Las pruebas multimodales que dependen de `data/images/pista.jpeg` requieren una imagen local propia o con permiso de uso. La imagen utilizada durante el desarrollo no se distribuye por no haberse verificado su licencia.
 
-Incluye tratamiento de consultas vacías, ausencia de documentos y determinados errores temporales del servicio generativo.
-5.2. Herramienta HTTP
-Archivos:
+### Evaluación de criterios de aceptación
 
-- src/tools/http_client.py
-- src/tools/instalaciones.py
-  Consulta el Censo de Instalaciones Deportivas de Andalucía mediante su API de datos abiertos.
+| Resultado | Criterios | Total |
+|---|---|---:|
+| Validado | CA02, CA03, CA04, CA05, CA06, CA08, CA11, CA12 | 8 |
+| Equivalencia funcional | CA01, CA07, CA09 | 3 |
+| Parcial | CA10 | 1 |
+| Validación limitada | CA13 | 1 |
 
-Permite:
+La superación de las pruebas no implica una cobertura del código del 100 % ni el cumplimiento íntegro de todos los criterios originales.
 
-- Filtrar instalaciones de Sevilla.
-- Buscar por términos deportivos.
-- Agrupar registros pertenecientes a una misma instalación.
-- Eliminar espacios deportivos duplicados.
-- Gestionar errores de conexión y tiempos de espera.
-- Devolver una respuesta de respaldo cuando el servicio no está disponible.
-  El fallback informa de la indisponibilidad del servicio sin inventar datos.
-  5.3. Calculadora determinista
-  Archivos:
-- src/tools/calculadora.py
-- src/tools/tarifas.py
-- src/tools/presupuesto.py
-- src/tools/parametros_presupuesto.py
-  Permite calcular presupuestos de alquiler de pistas de pádel utilizando la tarifa AS6 recuperada de la documentación.
+Las evidencias detalladas se encuentran en [SDD 04 — Criterios de aceptación](specs/04_criterios_aceptacion.md).
 
-Utiliza el tipo Decimal de Python para evitar errores de precisión monetaria.
+## 15. Despliegue en Render
 
-El sistema valida:
+El backend se encuentra desplegado mediante un Web Service con runtime Docker y una base de datos PostgreSQL.
 
-- Duración de la reserva.
-- Modalidad de entrenamiento o competición.
-- Necesidad de iluminación.
-- Duración mínima.
-- Duración máxima.
-- Bloques de facturación.
-- Validez de los importes.
-  Ejemplo de cálculo según la ordenanza de 2021:
-  Duración Sin iluminación Con iluminación
-  60 minutos 5,00 € 8,00 €
-  90 minutos 7,50 € 12,00 €
-  120 minutos 10,00 € 16,00 €
+### Configuración
 
-Estos importes corresponden a la documentación indexada y no constituyen una confirmación de los precios vigentes.
-5.4. Herramienta multimodal
-Archivo: src/tools/vision.py
+- Rama: `feature/low-memory-deployment`.
+- Runtime: Docker.
+- Plan del servicio web: Free.
+- Plan PostgreSQL: Free.
+- Ruta de comprobación de salud: `/health`.
+- Una instancia y un proceso servidor.
+- Puerto asignado por Render mediante `PORT`.
+- Credenciales configuradas mediante variables de entorno.
 
-Permite analizar imágenes deportivas mediante Gemini.
+### Evidencias de validación
 
-Formatos admitidos:
+| Comprobación | Resultado |
+|---|---|
+| Construcción remota de Docker | Correcta |
+| Arranque de FastAPI | Correcto |
+| Conexión PostgreSQL | Correcta |
+| Swagger | Disponible |
+| Consulta remota de presupuesto | 16,00 € |
+| Aprobación humana | Correcta |
+| Recuperación del historial | HTTP 200 |
+| Mensajes recuperados | 2, sin duplicados |
+| Streamlit conectado mediante HTTPS | Correcto |
+| Redespliegue manual | Correcto |
+| Duración del redespliegue | 1 minuto y 4 segundos |
 
-- JPG.
-- JPEG.
-- PNG.
-- WEBP.
-  Tamaño máximo: 10 MB.
+La recuperación de una revisión pendiente tras un redespliegue remoto no ha quedado plenamente verificada.
 
-La herramienta comprueba la existencia del archivo, su extensión, tamaño y la presencia de una pregunta válida.
+La base de datos gratuita tiene fecha de caducidad el 15 de enero de 2027. Su continuidad requerirá gestionar la persistencia antes de esa fecha.
 
-Incluye mecanismos de reintento y gestión de errores temporales. 6. Control de ejecución
-6.1. Límite de iteraciones
-El sistema establece un límite de iteraciones mediante código Python.
-MAX_ITERACIONES = 4
-El supervisor y los agentes comprueban este límite antes de continuar con sus operaciones.
+## 16. Seguridad y privacidad
 
-Adicionalmente, la configuración de ejecución de LangGraph establece un límite de recursión.
+El sistema incorpora:
 
-El objetivo es evitar ejecuciones descontroladas y limitar el consumo de recursos.
-
-El control no depende exclusivamente de instrucciones incluidas en un prompt.
-
-El límite de recursión configurado es recursion_limit = 10. Las cuatro pruebas de test_graph.py validan el límite de iteraciones, pero no el agotamiento específico del límite de recursión.
-6.2. Autorización de herramientas
-El módulo src/seguridad.py centraliza los permisos mediante MappingProxyType y conjuntos frozenset.
-Agente Herramientas autorizadas
-Supervisor extraer_parametros_presupuesto
-Documental consultar_documentos, consultar_tarifa_padel
-Servicios consultar_instalaciones, calcular_presupuesto_padel, analizar_imagen
-
-ejecutar_herramienta() comprueba los permisos antes de invocar la función. Los agentes y herramientas desconocidos se deniegan por defecto. Una denegación genera HerramientaNoAutorizada, que el grafo captura para finalizar de forma controlada con estado_herramienta = "herramienta_no_autorizada", sin revisión humana.
-
-El mecanismo emite mensajes de autorización y bloqueo. Protege las llamadas explícitas del grafo, no constituye un aislamiento general de Python y confía en la asociación estática entre nombre y función.
-6.3. Trazabilidad de ejecución
-Una ejecución manual de CLI para un presupuesto de pádel de 120 minutos con iluminación mostró la selección del supervisor, la autorización de herramientas, la recuperación documental de AS6, la transferencia al agente de servicios, el cálculo de 16,00 €, la interrupción y la aprobación humana, con tres iteraciones. CA08 queda validado para esta ejecución; no existe una auditoría estructurada y persistente. 7. Human-in-the-Loop
-El sistema incorpora un mecanismo de supervisión humana mediante las interrupciones de LangGraph.
-
-Cuando una herramienta devuelve un resultado técnicamente correcto, el grafo se interrumpe antes de finalizar la respuesta.
-
-El usuario puede:
-
-- Aprobar la respuesta propuesta.
-- Rechazar la respuesta propuesta.
-  Si la respuesta se aprueba, se conserva como resultado final.
-
-Si se rechaza, el resultado final informa del rechazo y elimina la respuesta propuesta y sus fuentes del estado final correspondiente.
-
-Las consultas inválidas, los errores de herramientas y los límites alcanzados pueden finalizar sin solicitar revisión humana.
-
-La gestión del estado utiliza MemorySaver y un identificador de ejecución independiente mediante thread_id.
-
-La memoria es temporal y no garantiza la persistencia de las conversaciones después de reiniciar la aplicación.
-
-El rechazo finaliza la ejecución y permite iniciar una nueva consulta, pero no corregir y volver a revisar la misma propuesta dentro de esa ejecución (CA10 parcial). 8. Tecnologías utilizadas
-Tecnología Finalidad
-Python 3.10.11 Lenguaje de programación
-LangGraph Orquestación multiagente
-Google Gemini Generación de texto y visión
-Google Gen AI SDK Comunicación con Gemini
-ChromaDB Almacenamiento vectorial
-Sentence Transformers Generación de embeddings
-BM25 Recuperación léxica
-pypdf Extracción de texto de PDF
-Requests Consultas HTTP
-Streamlit Interfaz gráfica
-python-dotenv Variables de entorno
-pytest Pruebas automatizadas
-Git Control de versiones
-GitHub Alojamiento del repositorio
-
-9. Estructura del proyecto
-   deportesevilla-ai/
-   ├── data/
-   │ ├── raw/
-   │ │ ├── informacion*proyecto.md
-   │ │ ├── ordenanza_precios.pdf
-   │ │ └── reglamento_imd.pdf
-   │ ├── images/ # Local, excluido de Git
-   │ │ └── pista.jpeg # Imagen aportada por el usuario
-   │ └── chroma/ # Generado localmente
-   ├── entregables/
-   │ └── informe_decisiones.md
-   ├── specs/
-   │ ├── 01_producto.md
-   │ ├── 02_requisitos.md
-   │ ├── 03_arquitectura.md
-   │ └── 04_criterios_aceptacion.md
-   ├── rag/
-   │ ├── **init**.py
-   │ └── ingest.py
-   ├── src/
-   │ ├── **init**.py
-   │ ├── load.py
-   │ ├── chunk.py
-   │ ├── embed.py
-   │ ├── index.py
-   │ ├── retrieve.py
-   │ ├── generate.py
-   │ ├── gemini_client.py
-   │ ├── state.py
-   │ ├── graph.py
-   │ ├── seguridad.py
-   │ └── tools/
-   │ ├── **init**.py
-   │ ├── rag_ask.py
-   │ ├── http_client.py
-   │ ├── instalaciones.py
-   │ ├── calculadora.py
-   │ ├── tarifas.py
-   │ ├── presupuesto.py
-   │ ├── parametros_presupuesto.py
-   │ └── vision.py
-   ├── tests/
-   │ └── test_retrieve.py
-   ├── test_seguridad.py
-   ├── test_seguridad_integracion.py
-   ├── test*\*.py # Resto de pruebas en la raíz
-   ├── main.py
-   ├── cli_agentes.py
-   ├── app.py
-   ├── listar_modelos.py
-   ├── .env.example
-   ├── .gitignore
-   ├── requirements.txt
-   └── README.md
-   Los directorios specs/ y entregables/ conservan la documentación de especificación y decisiones del proyecto.
-10. Instalación y configuración
-    10.1. Requisitos previos
-
-- Python 3.10.11, versión utilizada durante la validación.
-- Git.
-- Conexión a Internet.
-- Clave API válida de Google Gemini.
-- Espacio suficiente para las dependencias y el modelo de embeddings.
-  Las instrucciones siguientes están orientadas a Windows y PowerShell.
-  10.2. Crear un entorno virtual
-  Desde la raíz del proyecto:
-  python -m venv .venv
-  Activar el entorno:
-  .\.venv\Scripts\Activate.ps1
-  10.3. Instalar dependencias
-  python -m pip install -r requirements.txt
-  Comprobar la compatibilidad:
-  python -m pip check
-  Resultado esperado:
-  No broken requirements found.
-  10.4. Configurar las variables de entorno
-  Copiar el archivo de ejemplo:
-  Copy-Item .env.example .env
-  Realizar este paso únicamente si no existe un archivo .env configurado previamente.
-
-Editar .env e introducir una clave API válida:
-GEMINI_API_KEY=TU_CLAVE_API
-La clave puede obtenerse mediante Google AI Studio:
-
-https://aistudio.google.com/apikey
-
-El archivo .env no debe incorporarse al repositorio.
-10.5. Indexar los documentos
-La base de datos vectorial no se distribuye con el repositorio.
-
-Para generarla localmente:
-python main.py indexar
-Durante la primera ejecución puede ser necesario descargar el modelo de embeddings.
-
-La base de datos se almacena en data/chroma/.
-
-Este paso debe realizarse antes de utilizar las consultas documentales o ejecutar las pruebas que requieren el índice vectorial.
-
-Para regenerar desde cero un índice existente, detener las aplicaciones que lo utilicen y moverlo a una copia de respaldo antes de indexar:
-Move-Item -Path .\data\chroma -Destination "$env:TEMP\deportesevilla_chroma_$(Get-Date -Format yyyyMMdd_HHmmss)"
-python main.py indexar
-python -m pytest test_indice_tarifas.py tests/test_retrieve.py -v
-El comando de movimiento solo es necesario si existe data/chroma/. La indexación ordinaria actualiza los registros, pero no garantiza eliminar fragmentos obsoletos. La regeneración limpia se ha comprobado en el entorno original, no desde un clon nuevo. 11. Ejecución de la aplicación
-11.1. Interfaz de línea de comandos
-python cli_agentes.py
-La interfaz permite introducir preguntas, proporcionar opcionalmente una ruta de imagen y aprobar o rechazar las respuestas propuestas.
-11.2. Interfaz gráfica
-python -m streamlit run app.py --server.fileWatcherType none
-Abrir en el navegador:
-
-http://localhost:8501
-
-La interfaz permite realizar consultas, adjuntar imágenes y gestionar la revisión humana.
-
-Se desactiva la vigilancia automática de archivos para evitar posibles incompatibilidades observadas con las librerías de aprendizaje automático en Windows. 12. Ejemplos de uso
-Consulta documental
-¿Qué establece el reglamento sobre las reservas de pistas deportivas?
-Consulta de instalaciones
-¿Qué instalaciones deportivas tienen piscina en Sevilla?
-Presupuesto de pádel
-Calcula el presupuesto para alquilar una pista de pádel
-durante 2 horas con iluminación.
-Resultado esperado según la documentación indexada:
-Duración: 120 minutos
-Bloques de facturación: 4
-Precio base por bloque: 2,50 €
-Suplemento de iluminación: 1,50 €
-Precio total por bloque: 4,00 €
-Presupuesto total: 16,00 €
-Consulta con parámetros incompletos
-Calcula el presupuesto de una pista de pádel durante 2 horas.
-El sistema informa de que es necesario indicar si se requiere iluminación.
-Análisis multimodal
-La imagen utilizada durante el desarrollo procede de Internet y no se distribuye porque su licencia no está verificada. Para reproducir las pruebas que esperan esa ruta, aportar una fotografía propia o con permiso de uso, en formato JPEG, y guardarla como:
-New-Item -ItemType Directory -Force data/images
-Adjuntar la imagen local:
-data/images/pista.jpeg
-Pregunta:
-¿Qué instalaciones deportivas se observan en esta imagen?
-Revisión humana
-Después de generar una respuesta válida, el usuario puede aprobarla o rechazarla antes de finalizar la ejecución. 13. Pruebas automatizadas
-El proyecto incluye 168 pruebas automatizadas distribuidas en 21 archivos.
-
-Las pruebas cubren:
-
-- Calculadora determinista.
-- Cliente Gemini.
-- Arquitectura multiagente.
-- Autorización y bloqueo de herramientas.
-- Control de iteraciones.
-- Colaboración entre agentes.
-- Human-in-the-Loop.
-- Consultas HTTP.
-- Gestión de errores externos.
-- Indexación documental.
-- Recuperación híbrida.
-- Extracción de tarifas.
-- Validación de presupuestos.
-- Análisis multimodal.
-  Para ejecutar todas las pruebas:
-  python -m pytest -v
-  Algunas pruebas requieren una clave API válida, conexión a Internet y una base de datos vectorial previamente indexada. Las pruebas multimodales que utilizan data/images/pista.jpeg requieren aportar previamente una imagen JPEG local con permiso de uso.
-  Resultados de validación
-  Entorno Pruebas superadas Errores Tiempo
-  Entorno original (validación anterior) 144/144 0 34,69 s
-  Entorno independiente (validación anterior) 144/144 0 64,99 s
-  Entorno original (tras CA05) 168/168 0 No comunicado
-  Índice regenerado (subconjunto de la batería) 16/16 0 16,45 s
-
-Ambos entornos utilizan Python 3.10.11.
-
-Las 24 pruebas nuevas se distribuyen en test_seguridad.py (17) y test_seguridad_integracion.py (7). Comprueban permisos, inmutabilidad, ejecución autorizada, bloqueo previo a la llamada y finalización controlada del grafo mediante una denegación simulada en la ruta documental. Las 168 pruebas se han ejecutado en el entorno original; la validación independiente corresponde a la batería anterior de 144 pruebas.
-
-CA03, CA05 y CA08 están validados dentro del alcance de los casos evaluados. Las 16 pruebas del índice regenerado son una repetición de pruebas existentes, no se suman a las 168. Las tres pruebas manuales de abstención no forman parte del total automatizado. Véase [SDD 04](specs/04_criterios_aceptacion.md).
-
-La validación independiente permite comprobar el funcionamiento de las dependencias instaladas desde requirements.txt.
-
-El porcentaje de pruebas superadas es del 100 %. Esto no implica una cobertura del código del 100 %.
-
-Los tiempos de ejecución pueden variar según el equipo, la conexión y la disponibilidad de los servicios externos.
-Evaluación final de aceptación
-Resultado Criterios Total
-Validado CA02, CA03, CA04, CA05, CA06, CA08, CA11, CA12 8
-Equivalencia funcional CA01, CA07, CA09 3
-Parcial CA10 1
-Validación limitada CA13 1
-
-La evaluación se limita a las evidencias documentadas en [SDD 04](specs/04_criterios_aceptacion.md). 14. Fuentes de información
-Instituto Municipal de Deportes de Sevilla
-https://imd.sevilla.org/
-
-Fuente de referencia para información deportiva municipal y documentación normativa.
-Censo de Instalaciones Deportivas de Andalucía
-https://www.juntadeandalucia.es/datosabiertos/portal/dataset/censo-de-instalaciones-deportivas
-
-Fuente utilizada para las consultas de instalaciones deportivas mediante API.
-
-Los resultados del censo pueden incluir instalaciones públicas y privadas.
-
-No se garantiza su disponibilidad, horario, acceso público ni titularidad municipal. 15. Seguridad y privacidad
-El proyecto incorpora las siguientes medidas:
-
-- Exclusión de credenciales mediante .gitignore.
-- Configuración de secretos mediante variables de entorno.
-- Distribución de un archivo .env.example sin claves privadas.
-- Exclusión de los entornos virtuales.
-- Exclusión de la base de datos vectorial generada.
-- Exclusión de las imágenes subidas por los usuarios.
-- Conservación exclusivamente local de la imagen de prueba; data/images/\* se excluye de Git.
+- Credenciales mediante variables de entorno.
+- Exclusión del archivo `.env` del repositorio.
+- Autenticación mediante clave API.
+- Comparación segura de claves.
 - Validación de parámetros de entrada.
+- Limitación de peticiones.
+- Control de tiempos de ejecución.
+- Exclusión de ejecuciones simultáneas del agente.
+- Allowlist centralizada de herramientas.
 - Control de iteraciones.
-- Allowlist centralizada e inmutable y validación previa de las seis llamadas a herramientas del grafo.
-- Gestión de errores de servicios externos.
-- Revisión humana de las respuestas propuestas.
-  La revisión básica de Git no identificó archivos ignorados bajo seguimiento ni claves con el patrón de Google revisado en archivos no ignorados. Se revisaron las rutas sensibles del historial y el archivo histórico .env.example. No se trata de un escaneo exhaustivo de secretos.
-
-Los PDF proceden de fuentes oficiales según la información aportada durante el desarrollo; no se han verificado sus condiciones particulares de redistribución.
-
-Las consultas documentales y las imágenes analizadas pueden enviarse al servicio externo de Google Gemini.
-
-No deben utilizarse imágenes ni documentos con información personal o confidencial sin la autorización correspondiente. 16. Limitaciones actuales
-
-- El proyecto tiene una finalidad educativa y no constituye un servicio oficial del Ayuntamiento de Sevilla.
-- La vigencia actual de la documentación normativa y económica no está verificada.
-- Los presupuestos utilizan tarifas de la ordenanza de 2021.
-- El cálculo determinista de presupuestos está limitado al alquiler de pistas de pádel mediante la tarifa AS6.
-- No se aplican automáticamente descuentos ni bonificaciones.
-- El supervisor utiliza reglas deterministas y no un clasificador generativo.
-- La extracción de parámetros puede presentar limitaciones ante consultas ambiguas o complejas.
-- La recuperación documental no garantiza encontrar siempre todos los fragmentos relevantes.
-- Las respuestas generativas pueden contener errores de interpretación.
-- El fallback HTTP informa de la indisponibilidad, pero no dispone de una fuente alternativa de datos.
-- La memoria de LangGraph es temporal.
-- La allowlist no es un sandbox ni un sistema de autenticación; el bloqueo integrado se ha probado con una denegación simulada en la ruta documental, no individualmente en las seis rutas.
-- No existe todavía una auditoría estructurada de todas las llamadas.
-- La revisión de secretos en Git no ha sido exhaustiva.
-- La aplicación depende de la disponibilidad de servicios externos.
-- La validación multimodal no certifica el estado, seguridad o cumplimiento normativo de una instalación.
-- Las dependencias directas tienen versiones fijadas, pero no todas las dependencias transitivas.
-- La validación en un entorno independiente ha reutilizado los documentos, el índice vectorial y la configuración local existentes; solo se ejecutaron las 144 pruebas originales.
-- No se ha validado una instalación integral desde un clon nuevo.
-- El agotamiento del límite de recursión no se ha probado específicamente.
-- No existe un ciclo de corrección de la misma propuesta rechazada.
-
-17. Mejoras futuras
-
-- Actualización y verificación de la vigencia documental.
-- Incorporación de nuevas modalidades deportivas y tarifas.
-- Mejora del enrutamiento de consultas.
-- Interpretación más robusta de parámetros.
-- Evaluación sistemática de la calidad de las respuestas RAG.
-- Incorporación de fuentes alternativas para servicios externos.
-- Persistencia de conversaciones y revisiones humanas.
-- Ampliación de las pruebas y medición de cobertura.
-- Automatización de pruebas mediante integración continua.
-- Trazas estructuradas de ejecución (CA08).
-- Validación específica del agotamiento del límite de recursión.
-- Revisión iterativa de propuestas rechazadas.
-- Escaneo exhaustivo de secretos y comprobación de las condiciones particulares de redistribución de los PDF oficiales.
-- Validación integral desde una copia nueva del repositorio y repetición de las 168 pruebas en un entorno independiente.
-
-18. Control de versiones
-    El proyecto utiliza Git como sistema de control de versiones.
-
-Estrategia prevista:
-
-- main: versión estable.
-- develop: rama de integración.
-- feature/\*: desarrollo de funcionalidades independientes.
-  Se recomienda utilizar commits descriptivos y revisar los cambios antes de incorporarlos a la rama estable.
-
-19. Documentación del proyecto
-    Las especificaciones iniciales se encuentran en:
-
-- [Definición del producto](specs/01_producto.md)
-- [Requisitos](specs/02_requisitos.md)
-- [Arquitectura](specs/03_arquitectura.md)
-- [Criterios de aceptación](specs/04_criterios_aceptacion.md)
-  El informe de decisiones se encuentra en:
-- [Informe de decisiones](entregables/informe_decisiones.md)
-
-20. Finalidad académica
-    DeporteSevilla AI es un proyecto educativo orientado al aprendizaje y aplicación práctica de:
-
-- Inteligencia artificial generativa.
-- Sistemas multiagente.
-- Retrieval-Augmented Generation.
-- Integración de herramientas.
-- Procesamiento multimodal.
+- Gestión controlada de errores.
+- Registros HTTP sin parámetros de consulta.
 - Supervisión humana.
-- Desarrollo modular.
-- Pruebas automatizadas.
-- Ingeniería de software.
-  El sistema no realiza reservas reales ni operaciones económicas y no sustituye la información oficial de los organismos públicos.
 
+La allowlist protege las llamadas explícitas del grafo, pero no constituye un sandbox general de Python.
 
-## Version optimizada MLOps - Gemini v2
+La autenticación mediante parámetros de consulta presenta limitaciones, ya que las credenciales pueden quedar expuestas en historiales o herramientas externas.
 
-### Arquitectura
+La revisión de secretos en Git no ha sido exhaustiva. La renovación de las credenciales expuestas durante la configuración permanece pendiente.
 
-- FastAPI y LangGraph.
-- Gemini embeddings de 384 dimensiones.
-- ChromaDB con 350 fragmentos versionados.
-- PostgreSQL para historial y revisiones humanas.
-- PostgresSaver para checkpoints persistentes.
-- Docker optimizado para recursos limitados.
-- Streamlit como cliente HTTP independiente.
+Las consultas documentales y las imágenes analizadas pueden enviarse a Google Gemini. No deben utilizarse datos personales o confidenciales sin autorización.
 
-### Construccion
+## 17. Limitaciones
 
-    docker build -t deportesevilla-mlops:gemini-v2 .
+- Proyecto educativo sin vinculación oficial con el Ayuntamiento de Sevilla.
+- Vigencia de la documentación normativa y económica no verificada.
+- Presupuestos limitados a la tarifa AS6.
+- Enrutamiento determinista con limitaciones ante consultas ambiguas.
+- Posibilidad de errores en las respuestas generativas.
+- Dependencia de Gemini y de servicios HTTP externos.
+- Una ejecución activa del agente por proceso.
+- Sin validación exhaustiva de múltiples procesos.
+- Sin medición exhaustiva de picos de memoria.
+- Sin garantía de recuperación ante cualquier fallo inesperado.
+- Sin memoria contextual acumulativa automática.
+- Sin ciclo de corrección de una propuesta rechazada dentro de la misma ejecución.
+- Propuesta HITL visible antes de su aprobación.
+- Recuperación HITL tras redespliegue remoto no plenamente verificada.
+- Sin auditoría estructurada persistente de todas las herramientas.
+- Restricciones y arranques en frío del alojamiento gratuito.
+- Caducidad de PostgreSQL gratuito el 15/01/2027.
+- Permisos de redistribución de los PDF oficiales pendientes de verificar.
 
-El indice preconstruido se incluye en Docker.
-Su manifiesto SHA-256 esta en data/rag_manifest.json.
+## 18. Mejoras futuras
 
-Para regenerarlo, utilizar un directorio Chroma limpio,
-configurar GEMINI_API_KEY y ejecutar:
+- Actualización y verificación de la documentación normativa.
+- Ampliación de modalidades deportivas y tarifas.
+- Mejora del enrutamiento y extracción de parámetros.
+- Evaluación sistemática de la calidad del RAG.
+- Incorporación de fuentes alternativas para servicios externos.
+- Autenticación mediante cabeceras HTTP y gestión avanzada de usuarios.
+- Ampliación de pruebas y medición de cobertura.
+- Integración y despliegue continuos.
+- Auditoría estructurada de las ejecuciones.
+- Corrección iterativa de propuestas rechazadas.
+- Gestión avanzada del ciclo de vida de checkpoints.
+- Evaluación de carga y recuperación ante fallos.
+- Renovación de credenciales y revisión exhaustiva de secretos.
 
-    python main.py indexar
+## 19. Desarrollo dirigido por especificaciones (SDD)
 
-### Variables de entorno
+El proyecto utiliza especificaciones para definir el producto, los requisitos, la arquitectura, los criterios de aceptación y el contrato HTTP.
 
-- GEMINI_API_KEY
-- DATABASE_URL
-- API_KEY
-- CORS_ORIGINS
-- ASK_TIMEOUT_SECONDS
-- RATE_LIMIT_PER_MINUTE
-- PORT
+Se conservan los criterios originales y se documentan las diferencias entre el diseño inicial y la implementación definitiva.
 
-### Validacion
+| Documento | Contenido |
+|---|---|
+| [SDD 01 — Producto](specs/01_producto.md) | Definición y alcance |
+| [SDD 02 — Requisitos](specs/02_requisitos.md) | Requisitos funcionales y técnicos |
+| [SDD 03 — Arquitectura](specs/03_arquitectura.md) | Diseño e implementación |
+| [SDD 04 — Criterios de aceptación](specs/04_criterios_aceptacion.md) | Validaciones y evidencias |
+| [SDD 05 — Contrato HTTP MLOps](specs/05_contrato_api_mlops.md) | Especificación de la API |
+| [Informe de decisiones](entregables/informe_decisiones.md) | Evolución, decisiones y resultados |
 
-- 200 pruebas automatizadas superadas.
-- Recuperacion HITL tras reinicio de Docker.
-- Historial persistente sin duplicados.
-- Presupuesto de prueba: 16,00 EUR.
-- Seis de seis consultas secuenciales correctas.
-- Latencia media Gemini v2: 7,98 segundos.
-- Memoria observada: 151,4 MiB de 512 MiB.
-- Sin OOM observado durante las pruebas.
+## 20. Fuentes de información
 
-### Restricciones
+- [Instituto Municipal de Deportes de Sevilla](https://imd.sevilla.org/)
+- [Censo de Instalaciones Deportivas de Andalucía](https://www.juntadeandalucia.es/datosabiertos/portal/dataset/censo-de-instalaciones-deportivas)
 
-Una ejecucion activa por proceso.
-Las solicitudes simultaneas adicionales reciben HTTP 503.
-El cliente debe reintentar posteriormente.
+Los resultados del censo pueden incluir instalaciones públicas y privadas. No se garantiza su disponibilidad, horario, titularidad ni acceso público.
 
-La memoria medida no representa el consumo pico.
-Existe dependencia de Gemini y servicios externos.
-La propuesta HITL es visible antes de su aprobacion.
-No se garantiza la recuperacion ante cualquier fallo.
-No se ha validado el uso de multiples procesos.
+## 21. Conclusión
 
-### Despliegue en Render
+DeporteSevilla AI integra inteligencia artificial generativa, arquitectura multiagente, recuperación documental, herramientas deterministas, supervisión humana y prácticas MLOps en una aplicación funcional.
 
-Crear PostgreSQL y un Web Service con runtime Docker.
-Configurar las variables de entorno desde Render.
-Utilizar /health como ruta de comprobacion de salud.
-Mantener una instancia y un proceso servidor.
+La evolución del proyecto ha permitido reducir significativamente el tamaño de la imagen Docker, incorporar persistencia PostgreSQL, superar 200 pruebas automatizadas y desplegar el backend en un entorno de recursos limitados.
 
-Validacion remota pendiente.
+El sistema demuestra la aplicación práctica de técnicas de ingeniería de software e inteligencia artificial, manteniendo una separación clara entre los resultados validados y las limitaciones pendientes.
+
+**DeporteSevilla AI tiene una finalidad exclusivamente educativa. No realiza reservas reales ni operaciones económicas y no sustituye la información oficial de los organismos públicos.**
