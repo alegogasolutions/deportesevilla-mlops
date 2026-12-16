@@ -1239,3 +1239,56 @@ la procedencia historica del modelo de embeddings.
 - Sin garantia de vigencia de tarifas historicas.
 - Pendiente confirmar permisos de redistribucion.
 - Pendiente validacion remota en Render.
+
+
+## Validacion final en Render - 16/12/2026
+
+### Despliegue
+
+- API publica: https://deportesevilla-api.onrender.com
+- Swagger: https://deportesevilla-api.onrender.com/docs
+- Commit desplegado: 3d3c266.
+- Tiempo de despliegue: 2 minutos y 2 segundos.
+- Runtime: Docker.
+- PostgreSQL: plan gratuito.
+- Caducidad de PostgreSQL: 15/01/2027.
+- Frontend: Streamlit local conectado mediante HTTPS.
+
+### Resultados de validacion
+
+| Prueba | Resultado |
+|---|---|
+| Construccion Docker remota | Superada |
+| Indice RAG de 350 fragmentos | Superada |
+| Arranque de FastAPI | Superada |
+| GET /health | Correcto |
+| Documentacion Swagger | Accesible |
+| POST /ask | HTTP 200 |
+| Presupuesto de padel | 16 euros |
+| Interrupcion HITL | Correcta |
+| POST /approve | HTTP 200 |
+| Historial PostgreSQL | 2 mensajes sin duplicados |
+| Conexion Streamlit con Render | Correcta |
+| Consulta desde Streamlit | Correcta |
+| Aprobacion desde Streamlit | Correcta |
+| Pruebas automatizadas locales | 200 superadas |
+
+### Incidencias resueltas
+
+El primer despliegue fallo por ausencia de DATABASE_URL.
+Se corrigio mediante las variables de entorno de Render,
+sin modificar el codigo de la aplicacion.
+
+### Limitaciones y comprobaciones pendientes
+
+- PostgreSQL gratuito tiene una duracion limitada.
+- El alojamiento gratuito puede presentar arranques en frio.
+- Se admite una ejecucion simultanea del agente.
+- Los presupuestos utilizan la ordenanza de 2021,
+  cuya vigencia actual no se ha verificado.
+- La persistencia HITL tras reinicio se valido en Docker local.
+- Falta confirmar documentalmente la recuperacion HITL
+  tras un redespliegue en Render.
+- Las credenciales expuestas durante la configuracion
+  deben renovarse antes del cierre definitivo.
+- Streamlit permanece en local para evitar costes adicionales.
