@@ -164,3 +164,177 @@ class AgentService:
 
             if pendiente and "resultado_final" in pendiente:
                 del self.pendientes[thread_id]
+
+class AgentServicePersistente(AgentService):
+
+    def __init__(self, checkpointer):
+        self.grafo = crear_grafo(checkpointer)
+        self.lock = RLock()
+
+    @staticmethod
+    def configuracion_revision(revision):
+        return {
+            "configurable": {
+                "thread_id": revision.graph_thread_id
+            },
+            "recursion_limit": 10
+        }
+
+    def finalizar(self, revision, respuesta):
+        from src.db import finalizar_revision
+
+        finalizar_revision(
+            revision.id,
+            respuesta.model_dump(mode="json")
+        )
+
+        return respuesta
+
+    def ask(self, solicitud):
+        from src.db import (
+            obtener_revision_activa,
+            crear_revision,
+            actualizar_revision,
+        )
+
+        with self.lock:
+
+            if obtener_revision_activa(solicitud.thread_id):
+                raise RevisionPendienteError(
+                    "El hilo tiene una revision pendiente."
+                )
+
+            revision = crear_revision(
+                solicitud.thread_id,
+                str(uuid4()),
+                solicitud.pregunta,
+                solicitud.auto_aprobar,
+            )
+
+            configuracion = self.configuracion_revision(
+                revision
+            )
+
+            resultado = self.grafo.invoke(
+                self.crear_estado(solicitud.pregunta),
+                config=configuracion,
+            )
+
+            if resultado.get("__interrupt__"):
+
+                actualizar_revision(
+                    revision.id,
+                    estado="pendiente",
+                )
+
+                if solicitud.auto_aprobar:
+                    return self.approve(
+                        ApproveIn(
+                            thread_id=solicitud.thread_id,
+                            aprobado=True,
+                        )
+                    )
+
+                return self.formatear_resultado(
+                    resultado,
+                    solicitud.thread_id,
+                )
+
+            respuesta = self.formatear_resultado(
+                resultado,
+                solicitud.thread_id,
+            )
+
+            return self.finalizar(revision, respuesta)
+
+    def approve(self, solicitud):
+        from src.db import (
+            obtener_revision_activa,
+            actualizar_revision,
+        )
+
+        with self.lock:
+
+            revision = obtener_revision_activa(
+                solicitud.thread_id
+            )
+
+            if revision is None:
+                raise RevisionNoEncontradaError(
+                    "No existe una revision pendiente."
+                )
+
+            if (
+                revision.decision is not None
+                and revision.decision != solicitud.aprobado
+            ):
+                raise DecisionConflictivaError(
+                    "La revision ya tiene una decision definitiva."
+                )
+
+            configuracion = self.configuracion_revision(
+                revision
+            )
+
+            estado = self.grafo.get_state(configuracion)
+
+            if revision.resultado_final is not None:
+                respuesta = AskOut.model_validate(
+                    revision.resultado_final
+                )
+
+                return self.finalizar(revision, respuesta)
+
+            if not estado.values:
+                raise RevisionNoEncontradaError(
+                    "No existe un checkpoint recuperable."
+                )
+
+            if estado.next:
+
+                if "revision_humana" not in estado.next:
+                    raise RevisionPendienteError(
+                        "La ejecucion no ha llegado a revision humana."
+                    )
+
+                actualizar_revision(
+                    revision.id,
+                    estado="decidida",
+                    decision=solicitud.aprobado,
+                )
+
+                decision = (
+                    "aprobar"
+                    if solicitud.aprobado
+                    else "rechazar"
+                )
+
+                resultado = self.grafo.invoke(
+                    Command(resume=decision),
+                    config=configuracion,
+                )
+
+            else:
+                resultado = estado.values
+
+            respuesta = self.formatear_resultado(
+                resultado,
+                solicitud.thread_id,
+            )
+
+            if respuesta.done:
+
+                actualizar_revision(
+                    revision.id,
+                    estado="resuelta",
+                    resultado_final=respuesta.model_dump(
+                        mode="json"
+                    ),
+                )
+
+                return self.finalizar(
+                    revision,
+                    respuesta
+                )
+
+            return respuesta

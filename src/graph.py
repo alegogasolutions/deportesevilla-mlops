@@ -605,7 +605,7 @@ def decidir_despues_documental(
     return validar_respuesta(estado)
 
 
-def crear_grafo():
+def crear_grafo(checkpointer=None):
 
     grafo = StateGraph(EstadoAgentes)
 
@@ -654,6 +654,6 @@ def crear_grafo():
     grafo.add_edge("revision_humana", END)
 
     # Persistencia durante la interrupción.
-    memoria = MemorySaver()
+    memoria = checkpointer if checkpointer is not None else MemorySaver()
 
     return grafo.compile(checkpointer=memoria)

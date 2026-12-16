@@ -1,4 +1,7 @@
 from contextlib import asynccontextmanager
+from src.checkpoints import abrir_checkpointer
+from psycopg import Error as PsycopgError
+from psycopg_pool import PoolTimeout
 
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,7 +18,7 @@ from security import (
 from schemas import AskIn, AskOut, ApproveIn, MessageOut
 
 from src.agent import (
-    AgentService,
+    AgentServicePersistente,
     RevisionPendienteError,
     RevisionNoEncontradaError,
     DecisionConflictivaError,
@@ -32,8 +35,18 @@ from src.db import (
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    global servicio
+
     inicializar_db()
-    yield
+
+    with abrir_checkpointer() as checkpointer:
+        servicio = AgentServicePersistente(checkpointer)
+
+        try:
+            yield
+        finally:
+            with servicio.lock:
+                pass
 
 
 app = FastAPI(
@@ -58,7 +71,7 @@ app.add_middleware(
 app.middleware("http")(registrar_peticion)
 
 
-servicio = AgentService()
+servicio = None
 
 
 RESPUESTAS_SEGURIDAD = {
@@ -87,20 +100,7 @@ def health():
 def procesar_ask(solicitud: AskIn):
 
     try:
-        with servicio.lock:
-
-            asegurar_conversacion(solicitud.thread_id)
-
-            resultado = servicio.ask(solicitud)
-
-            if resultado.done:
-                guardar_turno(
-                    solicitud.thread_id,
-                    solicitud.pregunta,
-                    resultado.respuesta,
-                )
-
-            return resultado
+        return servicio.ask(solicitud)
 
     except RevisionPendienteError as error:
         raise HTTPException(
@@ -108,7 +108,7 @@ def procesar_ask(solicitud: AskIn):
             detail=str(error),
         ) from error
 
-    except SQLAlchemyError:
+    except (SQLAlchemyError, PsycopgError, PoolTimeout):
         raise HTTPException(
             status_code=503,
             detail="Error de persistencia.",
@@ -137,34 +137,7 @@ async def ask(solicitud: AskIn):
 def procesar_approve(solicitud: ApproveIn):
 
     try:
-        with servicio.lock:
-
-            pendiente = servicio.pendientes.get(
-                solicitud.thread_id
-            )
-
-            if pendiente is None:
-                raise RevisionNoEncontradaError(
-                    "No existe una revision pendiente."
-                )
-
-            pregunta = pendiente["pregunta"]
-
-            resultado = servicio.approve(solicitud)
-
-            if resultado.done:
-
-                guardar_turno(
-                    solicitud.thread_id,
-                    pregunta,
-                    resultado.respuesta,
-                )
-
-                servicio.confirmar_persistencia(
-                    solicitud.thread_id
-                )
-
-            return resultado
+        return servicio.approve(solicitud)
 
     except RevisionNoEncontradaError as error:
         raise HTTPException(
@@ -178,7 +151,7 @@ def procesar_approve(solicitud: ApproveIn):
             detail=str(error),
         ) from error
 
-    except SQLAlchemyError:
+    except (SQLAlchemyError, PsycopgError, PoolTimeout):
         raise HTTPException(
             status_code=503,
             detail=(
@@ -229,7 +202,7 @@ def historial(thread_id: str):
             for mensaje in mensajes
         ]
 
-    except SQLAlchemyError:
+    except (SQLAlchemyError, PsycopgError, PoolTimeout):
         raise HTTPException(
             status_code=503,
             detail="Error al recuperar el historial.",

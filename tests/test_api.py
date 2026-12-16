@@ -13,7 +13,7 @@ import security
 
 from src.agent import AgentService
 from src.db import engine
-from src.models import Conversation, Message
+from src.models import Conversation, Message, HumanReview
 
 
 API_KEY_TEST = "clave-exclusiva-para-tests"
@@ -30,7 +30,6 @@ def cliente(monkeypatch):
     monkeypatch.setattr(config, "API_KEY", API_KEY_TEST)
     monkeypatch.setattr(config, "RATE_LIMIT_PER_MINUTE", 100)
     monkeypatch.setattr(config, "ASK_TIMEOUT_SECONDS", 120)
-    monkeypatch.setattr(api, "servicio", AgentService())
 
     security.peticiones.clear()
 
@@ -55,6 +54,13 @@ def hilos():
     with Session(engine) as session:
 
         for identificador in identificadores:
+
+            session.execute(
+                delete(HumanReview).where(
+                    HumanReview.thread_id == identificador
+                )
+            )
+
 
             session.execute(
                 delete(Message).where(
@@ -321,7 +327,6 @@ def test_persistencia(cliente, hilos, monkeypatch):
 
     mensajes_antes = historial(cliente, thread_id).json()
 
-    monkeypatch.setattr(api, "servicio", AgentService())
 
     engine.dispose()
 
@@ -407,3 +412,54 @@ def test_logs_sin_api_key(cliente, hilos, caplog):
     assert datos["thread_id"] == thread_id
     assert datos["status"] == 200
     assert datos["duration_ms"] >= 0
+
+
+@pytest.mark.parametrize("aprobado", [True, False])
+def test_recuperacion_hitl(cliente, hilos, monkeypatch, aprobado):
+    from src.agent import AgentServicePersistente
+    from src.checkpoints import abrir_checkpointer
+
+    thread_id = hilos()
+
+    respuesta = preguntar(cliente, thread_id, False)
+
+    assert respuesta.status_code == 200
+    assert respuesta.json()["pendiente_hitl"] is True
+
+    with abrir_checkpointer() as checkpointer:
+
+        with monkeypatch.context() as contexto:
+
+            contexto.setattr(
+                api,
+                "servicio",
+                AgentServicePersistente(checkpointer)
+            )
+
+            resultado = decidir(
+                cliente,
+                thread_id,
+                aprobado
+            )
+
+            assert resultado.status_code == 200
+            assert resultado.json()["done"] is True
+            assert resultado.json()["pendiente_hitl"] is False
+
+            if aprobado:
+                assert (
+                    resultado.json()["respuesta"]
+                    == respuesta.json()["respuesta"]
+                )
+            else:
+                assert "rechazada" in resultado.json()["respuesta"]
+
+            assert len(historial(cliente, thread_id).json()) == 2
+
+            assert decidir(
+                cliente,
+                thread_id,
+                aprobado
+            ).status_code == 404
+
+            assert len(historial(cliente, thread_id).json()) == 2

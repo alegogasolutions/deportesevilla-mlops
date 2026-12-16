@@ -5,7 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import SQLModel, Session, create_engine, select
 
-from src.models import Conversation, Message
+from src.models import Conversation, Message, HumanReview, fecha_utc
 
 
 load_dotenv()
@@ -104,3 +104,101 @@ def obtener_mensajes(thread_id: str) -> list[Message]:
         )
 
         return list(session.exec(consulta).all())
+
+def obtener_revision_activa(thread_id: str):
+    with Session(engine) as session:
+        consulta = select(HumanReview).where(
+            HumanReview.thread_id == thread_id,
+            HumanReview.estado.not_in(
+                ["finalizada", "fallida"]
+            ),
+        )
+
+        return session.exec(consulta).first()
+
+
+def crear_revision(
+    thread_id,
+    graph_thread_id,
+    pregunta,
+    auto_aprobar,
+):
+    with Session(engine) as session:
+
+        sentencia = insert(Conversation).values(
+            thread_id=thread_id
+        ).on_conflict_do_nothing(
+            index_elements=["thread_id"]
+        )
+
+        session.execute(sentencia)
+
+        revision = HumanReview(
+            thread_id=thread_id,
+            graph_thread_id=graph_thread_id,
+            pregunta=pregunta,
+            auto_aprobar=auto_aprobar,
+        )
+
+        session.add(revision)
+        session.commit()
+        session.refresh(revision)
+
+        return revision
+
+
+def actualizar_revision(revision_id, **cambios):
+    with Session(engine) as session:
+
+        revision = session.get(
+            HumanReview,
+            revision_id
+        )
+
+        if revision is None:
+            raise RuntimeError("Revision no encontrada.")
+
+        for campo, valor in cambios.items():
+            setattr(revision, campo, valor)
+
+        revision.updated_at = fecha_utc()
+
+        session.add(revision)
+        session.commit()
+        session.refresh(revision)
+
+        return revision
+
+
+def finalizar_revision(revision_id, resultado):
+    with Session(engine) as session:
+
+        consulta = (
+            select(HumanReview)
+            .where(HumanReview.id == revision_id)
+            .with_for_update()
+        )
+
+        revision = session.exec(consulta).one()
+
+        if revision.estado == "finalizada":
+            return
+
+        session.add(Message(
+            thread_id=revision.thread_id,
+            role="user",
+            content=revision.pregunta,
+        ))
+
+        session.add(Message(
+            thread_id=revision.thread_id,
+            role="assistant",
+            content=resultado["respuesta"],
+        ))
+
+        revision.resultado_final = resultado
+        revision.estado = "finalizada"
+        revision.updated_at = fecha_utc()
+
+        session.add(revision)
+        session.commit()
