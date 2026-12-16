@@ -11,7 +11,7 @@ reutilizando el agente multiagente y el RAG del Project Break 2.
 - FastAPI: exposición del agente mediante HTTP.
 - LangGraph: ejecución del agente existente.
 - PostgreSQL y SQLModel: historial persistente.
-- MemorySaver: checkpoints temporales del agente.
+- PostgresSaver: checkpoints persistentes de la API.
 - Docker: empaquetado de API, agente y RAG.
 - Render: despliegue público.
 - Streamlit: cliente HTTP independiente.
@@ -91,7 +91,7 @@ El historial SQL no implica memoria contextual del LLM.
 | 409 | Conflicto con un turno pendiente |
 | 422 | Datos de entrada inválidos |
 | 429 | Límite de peticiones superado |
-| 503 | Servicio no disponible o API_KEY sin configurar |
+| 503 | Servicio no disponible, agente ocupado o API_KEY sin configurar |
 | 504 | Tiempo máximo de ejecución superado |
 
 La API key se recibe mediante el parámetro api_key.
@@ -145,7 +145,7 @@ Los secretos permanecerán fuera del repositorio.
 ## 11. Fuera de alcance
 
 - Reescribir el grafo del PB2.
-- Migrar MemorySaver a PostgreSQL.
+- Gestion avanzada del ciclo de vida de checkpoints.
 - Kubernetes, Redis y OAuth.
 - Desplegar Streamlit en la nube.
 - Separar el RAG en otro microservicio.

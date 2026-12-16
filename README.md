@@ -648,3 +648,70 @@ Estrategia prevista:
 - Pruebas automatizadas.
 - Ingeniería de software.
   El sistema no realiza reservas reales ni operaciones económicas y no sustituye la información oficial de los organismos públicos.
+
+
+## Version optimizada MLOps - Gemini v2
+
+### Arquitectura
+
+- FastAPI y LangGraph.
+- Gemini embeddings de 384 dimensiones.
+- ChromaDB con 350 fragmentos versionados.
+- PostgreSQL para historial y revisiones humanas.
+- PostgresSaver para checkpoints persistentes.
+- Docker optimizado para recursos limitados.
+- Streamlit como cliente HTTP independiente.
+
+### Construccion
+
+    docker build -t deportesevilla-mlops:gemini-v2 .
+
+El indice preconstruido se incluye en Docker.
+Su manifiesto SHA-256 esta en data/rag_manifest.json.
+
+Para regenerarlo, utilizar un directorio Chroma limpio,
+configurar GEMINI_API_KEY y ejecutar:
+
+    python main.py indexar
+
+### Variables de entorno
+
+- GEMINI_API_KEY
+- DATABASE_URL
+- API_KEY
+- CORS_ORIGINS
+- ASK_TIMEOUT_SECONDS
+- RATE_LIMIT_PER_MINUTE
+- PORT
+
+### Validacion
+
+- 200 pruebas automatizadas superadas.
+- Recuperacion HITL tras reinicio de Docker.
+- Historial persistente sin duplicados.
+- Presupuesto de prueba: 16,00 EUR.
+- Seis de seis consultas secuenciales correctas.
+- Latencia media Gemini v2: 7,98 segundos.
+- Memoria observada: 151,4 MiB de 512 MiB.
+- Sin OOM observado durante las pruebas.
+
+### Restricciones
+
+Una ejecucion activa por proceso.
+Las solicitudes simultaneas adicionales reciben HTTP 503.
+El cliente debe reintentar posteriormente.
+
+La memoria medida no representa el consumo pico.
+Existe dependencia de Gemini y servicios externos.
+La propuesta HITL es visible antes de su aprobacion.
+No se garantiza la recuperacion ante cualquier fallo.
+No se ha validado el uso de multiples procesos.
+
+### Despliegue en Render
+
+Crear PostgreSQL y un Web Service con runtime Docker.
+Configurar las variables de entorno desde Render.
+Utilizar /health como ruta de comprobacion de salud.
+Mantener una instancia y un proceso servidor.
+
+Validacion remota pendiente.

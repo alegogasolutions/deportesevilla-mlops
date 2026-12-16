@@ -1179,3 +1179,63 @@ del Ayuntamiento de Sevilla. 15. Documentación relacionada
 - [SDD 02 — Requisitos](../specs/02_requisitos.md)
 - [SDD 03 — Arquitectura](../specs/03_arquitectura.md)
 - [SDD 04 — Criterios de aceptación](../specs/04_criterios_aceptacion.md)
+
+
+## Ampliacion MLOps - 16/12/2026
+
+### Migracion de embeddings
+
+Se sustituye PyTorch por Gemini remoto.
+Modelo configurado: gemini-embedding-001.
+Dimension: 384.
+Normalizacion: L2.
+Indice: 350 fragmentos.
+
+La imagen Gemini inicial ocupa aproximadamente 1,50 GB
+frente a los 3,82 GB de la version PyTorch.
+
+### Persistencia HITL
+
+PostgresSaver y human_reviews permiten recuperar
+revisiones pendientes tras reinicios.
+
+La finalizacion guarda historial y estado de revision
+en una transaccion.
+
+### Benchmark
+
+| Indicador | Gemini v1 | Gemini v2 |
+|---|---:|---:|
+| Consultas correctas | 6/6 | 6/6 |
+| Latencia media | 5,50 s | 7,98 s |
+| Mediana | 4,04 s | 5,90 s |
+| Memoria observada | 153,3 MiB | 151,4 MiB |
+
+La prueba concurrente produjo un HTTP 200 y dos HTTP 503
+esperados por el mecanismo de exclusion.
+
+Los errores temporales de Gemini fueron gestionados
+mediante reintentos.
+
+Regresion completa: 200 pruebas superadas.
+
+### Distribucion del indice
+
+Se versiona el indice preconstruido por su reducido
+tamano y para evitar llamadas a Gemini durante el build.
+
+El manifiesto registra dimensiones, normalizacion,
+modelo configurado y hashes SHA-256.
+
+La comprobacion dimensional no demuestra por si sola
+la procedencia historica del modelo de embeddings.
+
+### Limitaciones
+
+- Una ejecucion activa por proceso.
+- Dependencia de servicios externos.
+- Sin medicion exhaustiva de picos de memoria.
+- Sin cobertura exhaustiva de fallos inesperados.
+- Sin garantia de vigencia de tarifas historicas.
+- Pendiente confirmar permisos de redistribucion.
+- Pendiente validacion remota en Render.

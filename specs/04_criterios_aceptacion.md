@@ -535,3 +535,21 @@ la transparencia y trazabilidad del proyecto.
 - [Arquitectura](03_arquitectura.md)
 - [Informe de decisiones](../entregables/informe_decisiones.md)
 - [README del proyecto](../README.md)
+
+## Actualizacion de evidencias MLOps - 16/12/2026
+
+Esta ampliacion conserva los criterios originales.
+
+- Regresion actual: 200 pruebas superadas.
+- CA01: 350 fragmentos y 384 dimensiones.
+- CA09: interrupcion humana validada mediante API.
+- CA10: aprobacion y rechazo validados. Se mantiene
+  el resultado parcial respecto al ciclo de correccion.
+- CA11: persistencia PostgreSQL y recuperacion HITL
+  tras reiniciar Docker.
+- Historial persistente sin duplicados.
+- Docker validado localmente con limite de 512 MiB.
+- Concurrencia limitada a una ejecucion activa.
+- Rechazo controlado de solicitudes mediante HTTP 503.
+
+Validacion remota pendiente.
