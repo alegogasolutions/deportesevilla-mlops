@@ -1292,3 +1292,35 @@ sin modificar el codigo de la aplicacion.
 - Las credenciales expuestas durante la configuracion
   deben renovarse antes del cierre definitivo.
 - Streamlit permanece en local para evitar costes adicionales.
+
+
+## Cierre de validacion del despliegue remoto
+
+Fecha: 16/12/2026.
+
+- Redespliegue manual en Render: superado.
+- Commit desplegado: 574d3b4.
+- Duracion: 1 minuto y 4 segundos.
+- Estado del servicio: Live.
+- Plan del servicio web: Free, confirmado.
+- Arranque de FastAPI: correcto.
+- Puerto asignado: 10000.
+- Procesos del servidor: 1.
+- Conversacion: render-persistencia-final-001.
+- Recuperacion del historial: HTTP 200.
+- Mensajes recuperados: 2, sin duplicados.
+- Presupuesto obtenido: 16 euros.
+
+### Estado de cierre
+
+El desarrollo, la optimizacion MLOps y el despliegue
+funcional se consideran finalizados.
+
+La persistencia HITL tras reinicio esta validada en
+Docker local. La recuperacion de una revision pendiente
+tras redespliegue remoto no queda plenamente verificada.
+
+Pendientes:
+- Renovacion de credenciales expuestas.
+- Verificacion de permisos de redistribucion del corpus.
+- Caducidad de PostgreSQL gratuito: 15/01/2027.
