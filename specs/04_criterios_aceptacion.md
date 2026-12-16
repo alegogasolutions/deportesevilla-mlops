@@ -42,7 +42,10 @@ Observación:
 La implementación utiliza los campos fuente y pagina
 en lugar del campo source previsto inicialmente.
 
-El índice se regeneró desde cero tras mover el anterior a una carpeta temporal de respaldo. El comando python main.py indexar almacenó 350 fragmentos. Las 16 pruebas de test_indice_tarifas.py y tests/test_retrieve.py se superaron en 16,45 segundos. Se mantiene la equivalencia funcional por los nombres de los metadatos. No se ha validado una instalación integral desde un clon nuevo.
+El índice se regeneró desde cero tras mover el anterior a una carpeta temporal de respaldo. El comando python main.py indexar almacenó 350 fragmentos. Las 16 pruebas de test_indice_tarifas.py y tests/test_retrieve.py se superaron en 16,45 segundos. Se mantiene la equivalencia funcional por los nombres de los metadatos. Posteriormente se validó la construcción de la imagen Docker desde una copia limpia del repositorio y mediante el proceso de construcción remoto de Render. El índice preconstruido contiene 350 fragmentos documentales con embeddings de 384 dimensiones.
+
+La instalación manual completa desde un clon independiente no se ha validado específicamente.
+
 CA02 — Respuesta fundamentada
 Criterio original:
 
@@ -321,30 +324,45 @@ Criterio original:
 
 Mismo thread_id conserva estado dentro del proceso.
 
-Implementación:
-- MemorySaver.
-- Checkpoints de LangGraph.
-- Identificador thread_id.
+**Implementación:**
+
+- MemorySaver para las ejecuciones locales compatibles.
+- PostgresSaver para los checkpoints persistentes de la API.
+- PostgreSQL para el historial de conversaciones.
+- Tabla `human_reviews` para gestionar revisiones humanas.
+- Identificador `thread_id`.
 - Conservación del estado durante interrupciones.
 - Reanudación mediante Command.
-- Separación entre ejecuciones independientes.
-Evidencias:
-- test_hitl.py.
-- test_graph_hitl.py.
-- Pruebas manuales de revisión humana.
-Casos evaluados:
+- Separación entre conversaciones.
+
+**Evidencias:**
+
+- Pruebas automatizadas de HITL.
+- Pruebas de integración del grafo.
+- Pruebas de persistencia PostgreSQL.
+- Recuperación de una revisión pendiente tras reiniciar Docker.
+- Recuperación del historial mediante la API desplegada en Render.
+
+**Casos evaluados:**
+
 - Conservación del estado durante la interrupción.
 - Recuperación del checkpoint.
 - Reanudación de la ejecución.
 - Aislamiento entre identificadores.
 - Reanudación sin repetir la consulta RAG.
-Resultado: validado.
-Observación:
+- Persistencia tras reiniciar el contenedor local.
+- Historial sin duplicados en los casos comprobados.
 
-La persistencia se limita al proceso de ejecución.
+**Resultado:** validado para los casos evaluados.
 
-No existe persistencia permanente entre reinicios
-ni memoria acumulativa entre consultas independientes.
+**Observación:**
+
+La implementación supera el requisito original de conservación del estado dentro del proceso mediante la incorporación de persistencia PostgreSQL en la API.
+
+La recuperación de una revisión pendiente tras un redespliegue remoto no ha quedado plenamente verificada.
+
+El historial persistente no implica memoria contextual acumulativa automática entre consultas.
+
 CA12 — Contrato común de aplicación
 Criterio original:
 
@@ -361,6 +379,9 @@ Evidencias:
 - src/graph.py.
 - cli_agentes.py.
 - app.py.
+- front/streamlit_app.py.
+- Contrato HTTP definido mediante FastAPI y Pydantic.
+- Validación de Streamlit como cliente HTTP del backend remoto.
 - Pruebas manuales de ambas interfaces.
 Resultado: validado mediante revisión de la implementación
 y pruebas manuales.
@@ -410,7 +431,7 @@ CA13	Seguridad de credenciales	Validación limitada
 
 
 Resumen: 8 criterios validados, 3 con equivalencia funcional, 1 parcial y 1 con validación limitada.
-4. Inventario de pruebas automatizadas
+## 4. Inventario histórico de pruebas automatizadas (168 pruebas)
 Archivo Número de	pruebas
 test_calculadora.py	12
 test_gemini.py	6
@@ -502,7 +523,7 @@ Validación manual de trazabilidad (CA08): presupuesto de 120 minutos con ilumin
 - Posibilidad de corregir una propuesta rechazada dentro
   de la misma ejecución.
 - Escaneo exhaustivo de secretos (no realizado; revisión básica completada).
-- Instalación desde una copia nueva del repositorio.
+- Validación de una instalación manual completa desde un clon independiente. La construcción Docker desde una copia limpia y el despliegue remoto ya se han comprobado.
 - Verificación de las condiciones particulares de redistribución de los PDF normativos oficiales.
 - La imagen local data/images/pista.jpeg, procedente de Internet y de licencia desconocida, se excluye mediante data/images/* en .gitignore; la exclusión se comprobó con git check-ignore -v. Para ejecutar las pruebas multimodales que dependen de ella en otra instalación, se requiere una imagen propia o autorizada en esa ruta.
 8. Conclusión
@@ -535,3 +556,56 @@ la transparencia y trazabilidad del proyecto.
 - [Arquitectura](03_arquitectura.md)
 - [Informe de decisiones](../entregables/informe_decisiones.md)
 - [README del proyecto](../README.md)
+
+## 10. Actualización final de evidencias MLOps
+
+**Fecha:** 16 de diciembre de 2026.
+
+Esta actualización conserva los criterios originales y añade las evidencias obtenidas durante la fase de integración y despliegue MLOps.
+
+| Indicador | Resultado |
+|---|---|
+| Pruebas automatizadas superadas | 200 |
+| Pruebas fallidas | 0 |
+| Advertencias | 1 |
+| Tiempo de ejecución | 32,18 segundos |
+| Fragmentos documentales | 350 |
+| Dimensión de embeddings | 384 |
+| Consultas secuenciales correctas | 6/6 |
+| Latencia media | 7,98 segundos |
+| Memoria observada en Docker local | 151,4 MiB |
+| Límite de memoria local | 512 MiB |
+| Despliegue remoto | Correcto |
+| Redespliegue manual | Correcto |
+
+### Actualización de criterios
+
+- **CA01:** índice documental preconstruido y versionado. Construcción Docker reproducible validada.
+- **CA02:** respuesta fundamentada y presupuesto de 16,00 € comprobados mediante la API remota.
+- **CA09:** interrupción humana validada mediante FastAPI y Streamlit.
+- **CA10:** aprobación y rechazo implementados. Se mantiene el resultado parcial por la ausencia de un ciclo de corrección dentro de la misma ejecución.
+- **CA11:** persistencia PostgreSQL y recuperación HITL tras reiniciar Docker local.
+- **CA12:** integración de Streamlit mediante el contrato HTTP de FastAPI.
+- **CA13:** validación limitada de credenciales. La renovación de las claves expuestas durante la configuración permanece pendiente.
+
+### Validación remota
+
+Se ha comprobado el funcionamiento de los siguientes endpoints en Render:
+
+- GET `/health`.
+- GET `/docs`.
+- POST `/ask`.
+- POST `/approve`.
+- GET `/threads/{thread_id}/messages`.
+
+Se ha recuperado un historial de dos mensajes sin duplicados y se ha completado una aprobación humana desde Streamlit.
+
+La recuperación de una revisión pendiente tras un redespliegue remoto no ha quedado plenamente verificada.
+
+### Conclusión final
+
+DeporteSevilla AI dispone de una implementación multiagente funcional, optimizada y desplegada en la nube.
+
+Las evidencias obtenidas permiten acreditar el funcionamiento de los escenarios evaluados, manteniendo las limitaciones de los criterios originales.
+
+Las 200 pruebas superadas no equivalen a una cobertura del código del 100 % ni al cumplimiento íntegro de todos los criterios de aceptación.

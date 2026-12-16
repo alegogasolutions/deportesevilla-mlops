@@ -1,6 +1,7 @@
 
 from pathlib import Path
 import hashlib
+import time
 
 import chromadb
 
@@ -62,6 +63,12 @@ def indexar_documentos(chunks):
 
         textos_lote = textos[inicio:fin]
         vectores = generar_embeddings(textos_lote)
+        print(
+            f"Fragmentos procesados: {min(fin, len(chunks))}/{len(chunks)}",
+            flush=True
+        )
+
+        time.sleep(25)
 
         coleccion.upsert(
             ids=ids[inicio:fin],

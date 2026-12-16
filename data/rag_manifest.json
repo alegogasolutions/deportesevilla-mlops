@@ -1,0 +1,54 @@
+{
+  "coleccion": "deportesevilla",
+  "fragmentos": 350,
+  "modelo_configurado": "gemini-embedding-001",
+  "dimensiones": 384,
+  "normalizacion": "L2",
+  "metrica": "cosine",
+  "chromadb": "1.5.9",
+  "fecha_validacion": "2026-12-16T12:51:00.849143+00:00",
+  "documentos": [
+    {
+      "archivo": "data/raw/informacion_proyecto.md",
+      "bytes": 593,
+      "sha256": "eff99ce483265f0c471a3644433e051521f36871d2a141236a176f3bb435f087"
+    },
+    {
+      "archivo": "data/raw/ordenanza_precios.pdf",
+      "bytes": 1196787,
+      "sha256": "a15b265fea107f28d0653eb39b442d423ef38fe9434aaa187b6983b6b1bba3af"
+    },
+    {
+      "archivo": "data/raw/reglamento_imd.pdf",
+      "bytes": 507571,
+      "sha256": "08814629c6281d608ff06e633ee9d5d81d40216882f281f6e965e321f2eb9b43"
+    }
+  ],
+  "indice": [
+    {
+      "archivo": "data/chroma/75a9531a-fe20-42d7-82d9-22fe9350958f/data_level0.bin",
+      "bytes": 167600,
+      "sha256": "476d24ecd63a30e08c1b32385e7bcfaa486d7ca84e78ffd1dc10b2ca17d386c5"
+    },
+    {
+      "archivo": "data/chroma/75a9531a-fe20-42d7-82d9-22fe9350958f/header.bin",
+      "bytes": 100,
+      "sha256": "a0e81c3b22454233bc12d0762f06dcca48261a75231cf87c79b75e69a6c00150"
+    },
+    {
+      "archivo": "data/chroma/75a9531a-fe20-42d7-82d9-22fe9350958f/length.bin",
+      "bytes": 400,
+      "sha256": "21fd86cd9556208c78f94901587cccd926fd88df572e98dc87909d055ed64899"
+    },
+    {
+      "archivo": "data/chroma/75a9531a-fe20-42d7-82d9-22fe9350958f/link_lists.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "archivo": "data/chroma/chroma.sqlite3",
+      "bytes": 5537792,
+      "sha256": "6050d3f202faf0f47edf800123b4926fef2ab3440647a0c695060d41af3ac1a9"
+    }
+  ]
+}

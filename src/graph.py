@@ -70,7 +70,14 @@ def supervisor(estado: EstadoAgentes) -> dict:
     palabras_presupuesto = [
         "presupuesto",
         "calcular",
-        "calcula"
+        "calcula",
+        "cuanto cuesta",
+        "cuanto costaria",
+        "cuanto vale",
+        "cuanto tendria que pagar",
+        "cuanto tengo que pagar",
+        "cuanto me costaria",
+        "cuanto debo pagar"
     ]
 
     # Prioridad 1: análisis de imágenes.
@@ -598,7 +605,7 @@ def decidir_despues_documental(
     return validar_respuesta(estado)
 
 
-def crear_grafo():
+def crear_grafo(checkpointer=None):
 
     grafo = StateGraph(EstadoAgentes)
 
@@ -647,6 +654,6 @@ def crear_grafo():
     grafo.add_edge("revision_humana", END)
 
     # Persistencia durante la interrupción.
-    memoria = MemorySaver()
+    memoria = checkpointer if checkpointer is not None else MemorySaver()
 
     return grafo.compile(checkpointer=memoria)

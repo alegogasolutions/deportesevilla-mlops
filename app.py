@@ -1,220 +1,209 @@
+from contextlib import asynccontextmanager
+from src.checkpoints import abrir_checkpointer
+from psycopg import Error as PsycopgError
+from psycopg_pool import PoolTimeout
 
-import streamlit as st
+from fastapi import FastAPI, HTTPException, Depends
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.exc import SQLAlchemyError
 
-from uuid import uuid4
-from pathlib import Path
+import config
 
-from langgraph.types import Command
-
-from src.graph import crear_grafo
-
-
-# Configuración de Streamlit
-st.set_page_config(
-    page_title="DeporteSevilla AI",
-    page_icon="🏟️",
-    layout="centered"
+from security import (
+    verificar_rate_limit,
+    ejecutar_con_timeout,
+    registrar_peticion,
 )
 
-st.title("🏟️ DeporteSevilla AI")
+from schemas import AskIn, AskOut, ApproveIn, MessageOut
 
-st.write(
-    "Asistente multiagente para consultar información "
-    "deportiva municipal de Sevilla."
+from src.agent import (
+    AgentServicePersistente,
+    RevisionPendienteError,
+    RevisionNoEncontradaError,
+    DecisionConflictivaError,
+)
+
+from src.db import (
+    inicializar_db,
+    comprobar_db,
+    asegurar_conversacion,
+    guardar_turno,
+    obtener_mensajes,
 )
 
 
-# Inicializar el estado de la sesión
-if "grafo" not in st.session_state:
-    st.session_state.grafo = crear_grafo()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global servicio
 
-if "resultado" not in st.session_state:
-    st.session_state.resultado = None
+    inicializar_db()
 
-if "configuracion" not in st.session_state:
-    st.session_state.configuracion = None
+    with abrir_checkpointer() as checkpointer:
+        servicio = AgentServicePersistente(checkpointer)
 
-if "error_revision" not in st.session_state:
-    st.session_state.error_revision = None
+        try:
+            yield
+        finally:
+            with servicio.lock:
+                pass
 
 
-# Función para aprobar o rechazar la respuesta
+app = FastAPI(
+    title="DeporteSevilla AI API",
+    description=(
+        "API REST del sistema multiagente de información "
+        "deportiva municipal de Sevilla."
+    ),
+    version="1.0.0",
+    lifespan=lifespan,
+)
 
-def reanudar(decision):
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=config.CORS_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+)
+
+app.middleware("http")(registrar_peticion)
+
+
+servicio = None
+
+
+RESPUESTAS_SEGURIDAD = {
+    401: {"description": "API Key ausente o incorrecta"},
+    429: {"description": "Limite de peticiones superado"},
+    503: {"description": "Servicio no disponible"},
+}
+
+
+@app.get("/health", tags=["Sistema"])
+def health():
+
+    if not comprobar_db():
+        raise HTTPException(
+            status_code=503,
+            detail="PostgreSQL no disponible.",
+        )
+
+    return {
+        "status": "ok",
+        "service": "DeporteSevilla AI",
+        "database": "connected",
+    }
+
+
+def procesar_ask(solicitud: AskIn):
+
     try:
-        with st.spinner("Procesando revisión humana..."):
-            resultado_final = st.session_state.grafo.invoke(
-                Command(resume=decision),
-                config=st.session_state.configuracion
-            )
+        return servicio.ask(solicitud)
 
-        st.session_state.resultado = resultado_final
-        print(
-            "DEBUG RESULTADO FINAL:",
-            resultado_final.get("estado_revision"),
-            resultado_final.get("aprobado")
-        )
-        st.session_state.error_revision = None
+    except RevisionPendienteError as error:
+        raise HTTPException(
+            status_code=409,
+            detail=str(error),
+        ) from error
 
-    except Exception as error:
-        st.session_state.error_revision = str(error)
+    except (SQLAlchemyError, PsycopgError, PoolTimeout):
+        raise HTTPException(
+            status_code=503,
+            detail="Error de persistencia.",
+        ) from None
 
 
-# Formulario de consulta
-with st.form("formulario_consulta"):
+@app.post(
+    "/ask",
+    response_model=AskOut,
+    tags=["Agentes"],
+    dependencies=[Depends(verificar_rate_limit)],
+    responses={
+        **RESPUESTAS_SEGURIDAD,
+        409: {"description": "Revision pendiente"},
+        504: {"description": "Tiempo maximo superado"},
+    },
+)
+async def ask(solicitud: AskIn):
 
-    pregunta = st.text_area(
-        "Escribe tu pregunta",
-        placeholder="¿Qué normas regulan las instalaciones deportivas?"
-    )
-
-    imagen = st.file_uploader(
-        "Adjuntar imagen (opcional)",
-        type=["jpg", "jpeg", "png", "webp"]
-    )
-
-    enviar = st.form_submit_button(
-        "Consultar",
-        type="primary"
+    return await ejecutar_con_timeout(
+        procesar_ask,
+        solicitud,
     )
 
 
-# Procesar una nueva consulta
-if enviar:
+def procesar_approve(solicitud: ApproveIn):
 
-    if not pregunta.strip():
-        st.warning("Debes escribir una pregunta.")
+    try:
+        return servicio.approve(solicitud)
 
-    else:
-        st.session_state.resultado = None
-        st.session_state.error_revision = None
+    except RevisionNoEncontradaError as error:
+        raise HTTPException(
+            status_code=404,
+            detail=str(error),
+        ) from error
 
-        estado_inicial = {
-            "pregunta": pregunta.strip(),
-            "agente_actual": "ninguno",
-            "respuesta": "",
-            "fuentes": [],
-            "estado_herramienta": "",
-            "iteraciones": 0
-        }
+    except DecisionConflictivaError as error:
+        raise HTTPException(
+            status_code=409,
+            detail=str(error),
+        ) from error
 
-        # Guardar imagen si se ha adjuntado
-        if imagen is not None:
+    except (SQLAlchemyError, PsycopgError, PoolTimeout):
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Error de persistencia. "
+                "Reintente la misma decision."
+            ),
+        ) from None
 
-            carpeta = Path("data/images")
-            carpeta.mkdir(parents=True, exist_ok=True)
 
-            ruta = (
-                carpeta
-                / f"{uuid4().hex}{Path(imagen.name).suffix.lower()}"
+@app.post(
+    "/approve",
+    response_model=AskOut,
+    tags=["Agentes"],
+    dependencies=[Depends(verificar_rate_limit)],
+    responses={
+        **RESPUESTAS_SEGURIDAD,
+        404: {"description": "Revision no encontrada"},
+        409: {"description": "Decision conflictiva"},
+        504: {"description": "Tiempo maximo superado"},
+    },
+)
+async def approve(solicitud: ApproveIn):
+
+    return await ejecutar_con_timeout(
+        procesar_approve,
+        solicitud,
+    )
+
+
+@app.get(
+    "/threads/{thread_id}/messages",
+    response_model=list[MessageOut],
+    tags=["Conversaciones"],
+    dependencies=[Depends(verificar_rate_limit)],
+    responses=RESPUESTAS_SEGURIDAD,
+)
+def historial(thread_id: str):
+
+    try:
+        mensajes = obtener_mensajes(thread_id)
+
+        return [
+            MessageOut(
+                role=mensaje.role,
+                content=mensaje.content,
+                created_at=mensaje.created_at,
             )
+            for mensaje in mensajes
+        ]
 
-            ruta.write_bytes(imagen.getvalue())
-
-            estado_inicial["ruta_imagen"] = str(ruta)
-
-        # Crear identificador único para la consulta
-        configuracion = {
-            "configurable": {
-                "thread_id": str(uuid4())
-            },
-            "recursion_limit": 10
-        }
-
-        st.session_state.configuracion = configuracion
-
-        # Ejecutar el grafo
-        with st.spinner("Consultando especialistas..."):
-
-            try:
-                st.session_state.resultado = (
-                    st.session_state.grafo.invoke(
-                        estado_inicial,
-                        config=configuracion
-                    )
-                )
-
-            except Exception as error:
-                st.session_state.resultado = None
-                st.error(
-                    f"Error durante la consulta: {error}"
-                )
-
-
-# Mostrar errores de revisión, si existen
-if st.session_state.error_revision:
-    st.error(st.session_state.error_revision)
-
-
-# Mostrar revisión humana o resultado final
-resultado = st.session_state.resultado
-
-if resultado is not None:
-
-    # El grafo está esperando una decisión humana
-    if "__interrupt__" in resultado:
-
-        interrupcion = resultado["__interrupt__"][0]
-        datos = interrupcion.value
-
-        st.subheader("🧑‍⚖️ Revisión humana")
-
-        st.write("**Agente:**", datos["agente"])
-        st.write("**Pregunta:**", datos["pregunta"])
-
-        st.markdown("**Respuesta propuesta:**")
-        st.write(datos["respuesta_propuesta"])
-
-        # Mostrar fuentes recuperadas
-        if datos.get("fuentes"):
-
-            with st.expander("Fuentes documentales"):
-
-                for fuente in datos["fuentes"]:
-                    st.write(
-                        f"- {fuente['documento']}, "
-                        f"página {fuente['pagina']}"
-                    )
-
-        # Botones de revisión humana
-        st.markdown("### Decisión del revisor")
-
-        columna_aprobar, columna_rechazar = st.columns(2)
-
-        with columna_aprobar:
-            st.button(
-                "✅ Aprobar",
-                key="aprobar_revision",
-                on_click=reanudar,
-                args=("aprobar",),
-                use_container_width=True,
-                type="primary"
-            )
-
-        with columna_rechazar:
-            st.button(
-                "❌ Rechazar",
-                key="rechazar_revision",
-                on_click=reanudar,
-                args=("rechazar",),
-                use_container_width=True
-            )
-
-    # El grafo ha terminado
-    else:
-
-        st.subheader("Resultado final")
-
-        if resultado.get("aprobado"):
-            st.success("Respuesta aprobada")
-
-        elif resultado.get("estado_revision") == "rechazada":
-            st.warning("Respuesta rechazada")
-
-        st.write(resultado.get("respuesta", ""))
-
-        st.caption(
-            f"Agente: {resultado.get('agente_actual', 'ninguno')} | "
-            f"Estado: {resultado.get('estado_herramienta', '')} | "
-            f"Iteraciones: {resultado.get('iteraciones', 0)}"
-        )
+    except (SQLAlchemyError, PsycopgError, PoolTimeout):
+        raise HTTPException(
+            status_code=503,
+            detail="Error al recuperar el historial.",
+        ) from None

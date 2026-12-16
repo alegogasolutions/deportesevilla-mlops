@@ -30,12 +30,12 @@ ERRORES_TEMPORALES = {429, 500, 502, 503, 504}
 def obtener_cliente():
     """Crea y reutiliza el cliente de Gemini."""
 
-    api_key = os.getenv("GOOGLE_API_KEY")
+    api_key = os.getenv("GEMINI_API_KEY")
 
     if not api_key:
         raise ValueError(
-            "Falta GOOGLE_API_KEY en el archivo .env"
-        )
+        "Falta GEMINI_API_KEY en el archivo .env"
+    )
 
     return genai.Client(
         api_key=api_key,

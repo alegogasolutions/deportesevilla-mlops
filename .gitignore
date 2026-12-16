@@ -26,7 +26,7 @@ __pycache__/
 htmlcov/
 
 # Base de datos vectorial y datos procesados
-data/chroma/
+# Indice Chroma preconstruido y versionado
 data/processed/
 
 # Imagenes subidas por usuarios
@@ -39,3 +39,5 @@ data/images/*
 # Archivos del sistema operativo
 .DS_Store
 Thumbs.db
+data/chroma_backup_pytorch/
+data/chroma_backup_onnx/
