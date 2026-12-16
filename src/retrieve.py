@@ -109,7 +109,8 @@ def buscar_documentos(pregunta, top_k=8):
     # 1. Búsqueda semántica
 
     vector_pregunta = generar_embeddings(
-        [pregunta]
+        [pregunta],
+        tipo="RETRIEVAL_QUERY"
     )[0]
 
     semanticos = coleccion.query(

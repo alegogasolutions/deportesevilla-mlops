@@ -18,7 +18,6 @@ venv/
 .coverage
 htmlcov/
 
-data/chroma/
 data/processed/
 data/images/
 
@@ -36,3 +35,5 @@ specs/
 
 .DS_Store
 Thumbs.db
+data/chroma_backup_pytorch/
+data/chroma_backup_onnx/
